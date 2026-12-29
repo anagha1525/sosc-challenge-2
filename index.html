@@ -1,34 +1,193 @@
+<!-- ===================== index.html ===================== -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GitRescue - Open Source Helper</title>
-    <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git Helper — simple fixes for Git & GitHub problems</title>
+<meta name="description" content="Beginner friendly fixes for merge conflicts, rejected pushes and pull request problems. Copy the commands, follow the checklist.">
+
+<!-- Two fonts: one for headings, one for code -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <header>
-        <h1>🚁 GitRescue</h1>
-        <p>Your friendly guide to fixing Git & PR mistakes.</p>
-    </header>
 
-    <main>
-        <!-- Left side: List of problems -->
-        <aside id="problem-list">
-            <h2>Common Problems</h2>
-            <div id="problems-container"></div>
+<!-- ============ TOP BAR (stays visible while scrolling) ============ -->
+<header class="navbar">
+  <div class="container nav-inner">
+    <a class="logo" href="#home">
+      <span class="logo-mark">⑂</span>
+      <span>git<b>helper</b></span>
+    </a>
+
+    <nav class="nav-links" id="navLinks">
+      <a href="#fixes" class="nav-link">Fixes</a>
+      <a href="#checklist" class="nav-link">Checklist</a>
+      <a href="#cheatsheet" class="nav-link">Cheat sheet</a>
+    </nav>
+
+    <div class="nav-right">
+      <a href="#checklist" class="nav-progress" title="Your checklist progress">
+        <span class="nav-progress-bar"><i id="navProgressFill"></i></span>
+        <span id="navProgressText">0/20</span>
+      </a>
+      <button class="menu-button" id="menuButton" aria-label="Open menu">☰</button>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <!-- ============ HERO ============ -->
+  <section class="hero" id="home">
+    <div class="container hero-grid">
+
+      <div class="hero-text">
+        <p class="tagline"><span class="dot"></span> Friendly help for first-time contributors</p>
+        <h1>Git broke.<br><span class="highlight">That's normal.</span></h1>
+        <p class="lead">
+          Merge conflicts, rejected pushes, wrong files in your pull request —
+          every beginner hits these. Pick your problem below and get
+          <strong>plain-English steps</strong> with commands you can copy.
+        </p>
+
+        <!-- Main search box. It filters the cards further down the page. -->
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="search" id="heroSearch" placeholder="Paste an error, e.g. rejected, CONFLICT, denied…" aria-label="Search problems">
+        </div>
+        <p class="search-hint" id="searchHint"></p>
+
+        <div class="hero-buttons">
+          <a href="#fixes" class="button primary">Browse all fixes</a>
+          <a href="#checklist" class="button ghost">Start the checklist</a>
+        </div>
+
+        <div class="hero-stats">
+          <div><b id="statProblems">15</b><span>guided fixes</span></div>
+          <div><b id="statCommands">60</b><span>copyable commands</span></div>
+          <div><b>20</b><span>checklist steps</span></div>
+        </div>
+      </div>
+
+      <!-- A static terminal picture. No JavaScript needed for this. -->
+      <div class="terminal">
+        <div class="terminal-bar">
+          <span class="light red"></span><span class="light yellow"></span><span class="light green"></span>
+          <span class="terminal-title">you@laptop: ~/my-first-pr</span>
+        </div>
+        <div class="terminal-body">
+          <p class="line command">git push origin fix-readme</p>
+          <p class="line error">! [rejected] fix-readme (fetch first)</p>
+          <p class="line comment"># someone pushed first — combine, then push</p>
+          <p class="line command">git pull origin fix-readme</p>
+          <p class="line normal">Merge made by the 'ort' strategy.</p>
+          <p class="line command">git push origin fix-readme</p>
+          <p class="line success">✓ Pushed. Your pull request updated itself.</p>
+          <p class="line comment">Nothing was lost. Nothing ever really is.</p>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============ PROBLEM LIBRARY ============ -->
+  <section class="section" id="fixes">
+    <div class="container">
+      <p class="section-label">01 — Problem library</p>
+      <h2 class="section-title">What went wrong?</h2>
+      <p class="section-sub">Choose a category or search your error message. Each fix explains <em>why</em> it happened, then walks you through it.</p>
+
+      <div class="toolbar">
+        <div class="search-box small">
+          <span class="search-icon">🔍</span>
+          <input type="search" id="librarySearch" placeholder="Search problems…" aria-label="Search problems">
+        </div>
+        <div class="filters" id="filters"></div>
+      </div>
+
+      <p class="result-count" id="resultCount"></p>
+
+      <!-- Problem cards are created by script.js -->
+      <div class="card-grid" id="cardGrid"></div>
+
+      <!-- Shown only when a search finds nothing -->
+      <div class="empty" id="emptyState" hidden>
+        <p class="empty-icon">🤔</p>
+        <h3>No fix matches that wording</h3>
+        <p>Try a word from the error itself: <code>rejected</code>, <code>CONFLICT</code>, <code>denied</code>, <code>detached</code>.</p>
+        <button class="button primary" id="clearSearchButton">Show all fixes</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CHECKLIST ============ -->
+  <section class="section" id="checklist">
+    <div class="container">
+      <p class="section-label">02 — Your co-pilot</p>
+      <h2 class="section-title">First pull request, start to finish</h2>
+      <p class="section-sub">Tick each box as you go. Your progress is saved in this browser, so you can close the tab and come back later.</p>
+
+      <div class="checklist-layout">
+        <aside class="progress-card">
+          <p class="progress-number" id="progressPercent">0%</p>
+          <p class="progress-label">complete</p>
+          <div class="progress-track"><i id="progressFill"></i></div>
+          <p class="progress-count"><b id="progressDone">0</b> of 20 steps done</p>
+          <p class="progress-message" id="progressMessage">Fork it. You've got this. 🌱</p>
+          <button class="button ghost small" id="resetChecklist">Reset checklist</button>
+          <p class="progress-note">🔒 Saved on your device only. No account, no tracking.</p>
         </aside>
 
-        <!-- Right side: The solution -->
-        <section id="solution-area">
-            <div id="welcome-message">
-                <h2>Welcome!</h2>
-                <p>Select a problem from the left to see step-by-step instructions.</p>
-            </div>
-            <div id="solution-content" style="display: none;"></div>
-        </section>
-    </main>
+        <!-- Checklist phases are created by script.js -->
+        <div class="phases" id="phases"></div>
+      </div>
+    </div>
+  </section>
 
-    <script src="script.js"></script>
+  <!-- ============ CHEAT SHEET ============ -->
+  <section class="section" id="cheatsheet">
+    <div class="container">
+      <p class="section-label">03 — Cheat sheet</p>
+      <h2 class="section-title">The commands you'll actually use</h2>
+      <p class="section-sub">You don't need to memorise Git. Keep this page open and copy what you need. Replace the CAPITAL words with your own names.</p>
+
+      <!-- Cheat sheet groups are created by script.js -->
+      <div class="cheat-grid" id="cheatGrid"></div>
+
+      <div class="help-box">
+        <h3>Still stuck? Nothing in Git is truly lost.</h3>
+        <p>Deleted commits usually survive for weeks (<code>git reflog</code> is the time machine). Read errors from the bottom up, run <code>git status</code>, and ask a maintainer — every one of them was a beginner once.</p>
+        <div class="help-links">
+          <a class="button ghost small" href="https://git-scm.com/book/en/v2" target="_blank" rel="noopener">Pro Git book (free)</a>
+          <a class="button ghost small" href="https://docs.github.com/en/pull-requests" target="_blank" rel="noopener">GitHub PR docs</a>
+          <a class="button ghost small" href="https://ohmygit.org/" target="_blank" rel="noopener">Oh My Git! (a game)</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="container footer-inner">
+    <a class="logo" href="#home"><span class="logo-mark">⑂</span><span>git<b>helper</b></span></a>
+    <p>Built for first-time contributors. Break things bravely — that's how everyone learned.</p>
+    <p class="footer-keys"><kbd>Esc</kbd> closes a fix · progress saves automatically</p>
+  </div>
+</footer>
+
+<!-- ============ SIDE PANEL (shows one problem's steps) ============ -->
+<div class="backdrop" id="backdrop"></div>
+<aside class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Problem details"></aside>
+
+<!-- Small popup message, e.g. "Copied!" -->
+<div class="toast" id="toast"></div>
+
+<script src="script.js"></script>
 </body>
 </html>
