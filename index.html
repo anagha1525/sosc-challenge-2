@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GitRescue - Open Source Helper</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>🚁 GitRescue</h1>
+        <p>Your friendly guide to fixing Git & PR mistakes.</p>
+    </header>
+
+    <main>
+        <!-- Left side: List of problems -->
+        <aside id="problem-list">
+            <h2>Common Problems</h2>
+            <div id="problems-container"></div>
+        </aside>
+
+        <!-- Right side: The solution -->
+        <section id="solution-area">
+            <div id="welcome-message">
+                <h2>Welcome!</h2>
+                <p>Select a problem from the left to see step-by-step instructions.</p>
+            </div>
+            <div id="solution-content" style="display: none;"></div>
+        </section>
+    </main>
+
+    <script src="script.js"></script>
+</body>
+</html>
