@@ -117,5 +117,24 @@ function showSolution(id) {
     `;
 }
 
+// Function to copy text to clipboard
+function copyCommand(button, text) {
+    // Use the modern Clipboard API
+    navigator.clipboard.writeText(text).then(() => {
+        // Change button text to show success
+        const originalText = button.textContent;
+        button.textContent = 'Copied!';
+        button.style.background = 'var(--success-color)';
+        
+        // Revert button text after 2 seconds
+        setTimeout(() => {
+            button.textContent = originalText;
+            button.style.background = 'var(--primary-color)';
+        }, 2000);
+    }).catch(err => {
+        console.error('Failed to copy text: ', err);
+    });
+}
+
 // Start the app when the page loads
 document.addEventListener('DOMContentLoaded', renderProblemList);
