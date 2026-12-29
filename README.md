@@ -1,6 +1,6 @@
 # sosc-challenge-2
 # The problem
-Beginners get stuck when they are doing pull requests or merge conflicts.
+Beginners get stuck or confused or get lost while trying pull or merge.
 # What the tool does?
 This tool helps the user to select the particular problem they are facing.
 Then gets a description about the problem.
