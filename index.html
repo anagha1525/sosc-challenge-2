@@ -5,9 +5,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Git Helper — simple fixes for Git & GitHub problems</title>
-<meta name="description" content="Beginner friendly fixes for merge conflicts, rejected pushes and pull request problems. Copy the commands, follow the checklist.">
+<meta name="description" content="Beginner friendly fixes for merge conflicts, rejected pushes and pull request problems. Copy the commands, get follow-up help, and check your work before opening a PR.">
 
-<!-- Two fonts: one for headings, one for code -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -16,7 +15,7 @@
 </head>
 <body>
 
-<!-- ============ TOP BAR (stays visible while scrolling) ============ -->
+<!-- ============ TOP BAR ============ -->
 <header class="navbar">
   <div class="container nav-inner">
     <a class="logo" href="#home">
@@ -51,11 +50,10 @@
         <h1>Git broke.<br><span class="highlight">That's normal.</span></h1>
         <p class="lead">
           Merge conflicts, rejected pushes, wrong files in your pull request —
-          every beginner hits these. Pick your problem below and get
+          every beginner hits these. Pick your problem and get
           <strong>plain-English steps</strong> with commands you can copy.
         </p>
 
-        <!-- Main search box. It filters the cards further down the page. -->
         <div class="search-box">
           <span class="search-icon">🔍</span>
           <input type="search" id="heroSearch" placeholder="Paste an error, e.g. rejected, CONFLICT, denied…" aria-label="Search problems">
@@ -67,14 +65,18 @@
           <a href="#checklist" class="button ghost">Start the checklist</a>
         </div>
 
+        <p class="hero-note">
+          <span>🩺</span> Still stuck halfway through a fix? Type what you see inside it —
+          the tool reads your words and explains that exact situation.
+        </p>
+
         <div class="hero-stats">
           <div><b id="statProblems">15</b><span>guided fixes</span></div>
           <div><b id="statCommands">60</b><span>copyable commands</span></div>
-          <div><b>20</b><span>checklist steps</span></div>
+          <div><b id="statAnswers">21</b><span>follow-up answers</span></div>
         </div>
       </div>
 
-      <!-- A static terminal picture. No JavaScript needed for this. -->
       <div class="terminal">
         <div class="terminal-bar">
           <span class="light red"></span><span class="light yellow"></span><span class="light green"></span>
@@ -100,7 +102,7 @@
     <div class="container">
       <p class="section-label">01 — Problem library</p>
       <h2 class="section-title">What went wrong?</h2>
-      <p class="section-sub">Choose a category or search your error message. Each fix explains <em>why</em> it happened, then walks you through it.</p>
+      <p class="section-sub">Choose a category or search your error message. Each fix explains <em>why</em> it happened, walks you through it, and stays with you if the first attempt doesn't work.</p>
 
       <div class="toolbar">
         <div class="search-box small">
@@ -111,11 +113,8 @@
       </div>
 
       <p class="result-count" id="resultCount"></p>
-
-      <!-- Problem cards are created by script.js -->
       <div class="card-grid" id="cardGrid"></div>
 
-      <!-- Shown only when a search finds nothing -->
       <div class="empty" id="emptyState" hidden>
         <p class="empty-icon">🤔</p>
         <h3>No fix matches that wording</h3>
@@ -130,7 +129,7 @@
     <div class="container">
       <p class="section-label">02 — Your co-pilot</p>
       <h2 class="section-title">First pull request, start to finish</h2>
-      <p class="section-sub">Tick each box as you go. Your progress is saved in this browser, so you can close the tab and come back later.</p>
+      <p class="section-sub">Tick each box as you go, then press <strong>Submit for review</strong>. The tool checks your work and tells you exactly which steps are still missing — and why each one matters.</p>
 
       <div class="checklist-layout">
         <aside class="progress-card">
@@ -139,12 +138,20 @@
           <div class="progress-track"><i id="progressFill"></i></div>
           <p class="progress-count"><b id="progressDone">0</b> of 20 steps done</p>
           <p class="progress-message" id="progressMessage">Fork it. You've got this. 🌱</p>
+          <button class="button primary" id="submitChecklist">Submit for review</button>
           <button class="button ghost small" id="resetChecklist">Reset checklist</button>
           <p class="progress-note">🔒 Saved on your device only. No account, no tracking.</p>
         </aside>
 
-        <!-- Checklist phases are created by script.js -->
-        <div class="phases" id="phases"></div>
+        <div>
+          <!-- Appears after you submit -->
+          <div class="review-bar" id="reviewBar" hidden>
+            <span id="reviewBarText"></span>
+            <button class="button ghost small" id="viewReport">View report</button>
+            <button class="reset-link" id="clearMarks">Clear marks</button>
+          </div>
+          <div class="phases" id="phases"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -156,7 +163,6 @@
       <h2 class="section-title">The commands you'll actually use</h2>
       <p class="section-sub">You don't need to memorise Git. Keep this page open and copy what you need. Replace the CAPITAL words with your own names.</p>
 
-      <!-- Cheat sheet groups are created by script.js -->
       <div class="cheat-grid" id="cheatGrid"></div>
 
       <div class="help-box">
@@ -177,15 +183,18 @@
   <div class="container footer-inner">
     <a class="logo" href="#home"><span class="logo-mark">⑂</span><span>git<b>helper</b></span></a>
     <p>Built for first-time contributors. Break things bravely — that's how everyone learned.</p>
-    <p class="footer-keys"><kbd>Esc</kbd> closes a fix · progress saves automatically</p>
+    <p class="footer-keys"><kbd>Esc</kbd> closes a panel · <kbd>/</kbd> searches · progress saves automatically</p>
   </div>
 </footer>
 
-<!-- ============ SIDE PANEL (shows one problem's steps) ============ -->
+<!-- ============ SIDE PANEL: one problem, its steps, and follow-up help ============ -->
 <div class="backdrop" id="backdrop"></div>
 <aside class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Problem details"></aside>
 
-<!-- Small popup message, e.g. "Copied!" -->
+<!-- ============ MODAL: the checklist review report ============ -->
+<div class="modal-backdrop" id="reportBackdrop"></div>
+<div class="modal" id="reportModal" role="dialog" aria-modal="true" aria-labelledby="reportTitle"></div>
+
 <div class="toast" id="toast"></div>
 
 <script src="script.js"></script>
