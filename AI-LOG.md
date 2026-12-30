@@ -7,7 +7,7 @@ https://huggingface.co/Qwen/Qwen4-35B-A3B
 Also the checklist should be submittable so the tool checks what steps they have not done" 
 This prompt made the tool to be more specific in helping users with their doubts.
 # 3
-The ai did not completely do the work i had asked for(To guide the users based on their checklist).I told to analyse the drawbacks of the website and fulfil what i had asked for.
+The ai did not completely do the work i had asked for(To guide the users based on their checklist).I told to analyse the drawbacks of the website and do what i had asked for.
 # 4
-
+I decided what features the website should have and the workflow of it.
 
