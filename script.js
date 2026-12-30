@@ -1,787 +1,531 @@
-/* ===================== script.js =====================
-   1. Content: problems, follow-up answers, checklist, cheat sheet
-   2. Small helpers (save, toast, copy, command boxes)
-   3. Problem cards, search, filters
-   4. Side panel: steps + "still stuck" helper
-   5. Checklist + submit-for-review report
-   6. Cheat sheet
-   7. Menu, keys, start-up
-====================================================== */
+/* ================= script.js =================
+   Read top to bottom. Six parts:
+   1 DATA      - problems, answers, checklist, cheats
+   2 HELPERS   - storage, toast, copy, command boxes
+   3 FIXES     - cards, search, side panel, "still stuck"
+   4 CHECK     - read pasted Git output, score the checklist
+   5 CHECKLIST - ticks, progress, submit report
+   6 START     - cheat sheet, menu, keys, first render
+================================================ */
 
+/* ---------- 1. DATA ---------- */
 
-/* ---------- 1. CONTENT ------------------------------------------- */
-
-const categories = [
-  { id: "all",       name: "All problems",    icon: "🧰", color: "#FF9558" },
-  { id: "conflicts", name: "Merge conflicts", icon: "🔀", color: "#FF6B35" },
-  { id: "pr",        name: "Pull requests",   icon: "📬", color: "#4C9AFF" },
-  { id: "push",      name: "Push problems",   icon: "📤", color: "#FFB020" },
-  { id: "fork",      name: "Forks & remotes", icon: "🍴", color: "#FF6FB5" },
-  { id: "branch",    name: "Branches",        icon: "🌿", color: "#3DDC84" },
-  { id: "commit",    name: "Commits",         icon: "✏️", color: "#A78BFA" }
+const CATS = [
+  { id:"all", name:"All", icon:"🧰", color:"#FF8A3D" },
+  { id:"conflicts", name:"Merge conflicts", icon:"🔀", color:"#FF5C2B" },
+  { id:"pr", name:"Pull requests", icon:"📬", color:"#4C9AFF" },
+  { id:"push", name:"Push problems", icon:"📤", color:"#FFB020" },
+  { id:"fork", name:"Forks & remotes", icon:"🍴", color:"#FF3D9A" },
+  { id:"branch", name:"Branches", icon:"🌿", color:"#3DDC84" },
+  { id:"commit", name:"Commits", icon:"✏️", color:"#A78BFA" },
+  { id:"ci", name:"Checks & CI", icon:"🧪", color:"#22D3EE" }
 ];
 
-/* Each problem also has "chips": short things a beginner might say
-   when the fix doesn't work. Clicking one feeds it to the helper. */
-const problems = [
-  {
-    id: "pr-conflict", category: "conflicts", time: "10 min",
-    title: "GitHub says my pull request has conflicts",
-    error: "This branch has conflicts that must be resolved.",
-    chips: ["I don't have upstream", "I'm stuck in an editor", "The markers are still there"],
-    why: "While your pull request was waiting, someone else changed the same lines of the same file. Git can merge most things automatically, but it refuses to guess when two people edited the same spot. Resolving it just means telling Git which version should survive.",
-    steps: [
-      { title: "Switch to the branch your pull request uses",
-        text: "The branch name is shown at the top of your pull request page.",
-        command: "git switch fix-readme" },
-      { title: "Download the newest changes from the original repo",
-        text: "If you forked the project, the original repo is called upstream. If you cloned it directly, use origin instead.",
-        command: "git fetch upstream" },
-      { title: "Merge the main branch into your branch",
-        command: "git merge upstream/main",
-        warning: "Git will print CONFLICT and stop. That is expected — nothing is broken." },
-      { title: "Open each conflicted file and clean it up",
-        text: "Your editor shows three marker lines. Keep the code that should survive (sometimes a mix of both), then delete the marker lines themselves.",
-        example: "<<<<<<< HEAD\nyour version of the lines\n=======\ntheir version of the lines\n>>>>>>> upstream/main" },
-      { title: "Tell Git the file is fixed",
-        text: "Repeat for every conflicted file. git status lists the ones still waiting.",
-        command: "git add README.md" },
-      { title: "Finish the merge with a commit",
-        command: 'git commit -m "Merge main and resolve conflicts"' },
-      { title: "Push — your pull request updates itself",
-        text: "You do not need to open a new pull request.",
-        command: "git push origin fix-readme" }
+/* Each step: title, text (optional), cmd (optional), warn (optional).
+   {branch} {repo} {upstream} {file} are replaced with the user's names. */
+const PROBLEMS = [
+  { id:"pr-conflict", cat:"conflicts", time:"10 min", title:"GitHub says my pull request has conflicts",
+    err:"This branch has conflicts that must be resolved.",
+    chips:["I don't have upstream","I'm stuck in an editor","The markers are still there"],
+    why:"While your PR waited, someone changed the same lines of the same file. Git merges most things automatically but refuses to guess when two people edited one spot. Resolving means telling Git which version survives.",
+    steps:[
+      { title:"Switch to your PR branch", text:"Its name is at the top of the PR page.", cmd:"git switch {branch}" },
+      { title:"Download the newest changes", text:"Forked project → upstream. Direct clone → origin.", cmd:"git fetch upstream" },
+      { title:"Merge main into your branch", cmd:"git merge upstream/main", warn:"Git prints CONFLICT and stops. That is expected — nothing is broken." },
+      { title:"Clean up each conflicted file", text:"Keep the code that should survive, then delete the marker lines themselves.", example:"<<<<<<< HEAD\nyour version\n=======\ntheir version\n>>>>>>> upstream/main" },
+      { title:"Tell Git the file is fixed", cmd:"git add {file}" },
+      { title:"Finish the merge", cmd:'git commit -m "Merge main and resolve conflicts"' },
+      { title:"Push — the PR updates itself", cmd:"git push origin {branch}" }
     ],
-    done: "The red banner disappears and the pull request says it has no conflicts with the base branch.",
-    tip: "Sync your branch with main every few days while the pull request is open. Small pull requests conflict far less."
-  },
-  {
-    id: "pull-conflict", category: "conflicts", time: "8 min",
-    title: "git pull stopped with CONFLICT",
-    error: "CONFLICT (content): Merge conflict in app.js\nAutomatic merge failed; fix conflicts and then commit.",
-    chips: ["local changes would be overwritten", "I'm stuck in an editor", "I want to undo everything"],
-    why: "git pull does two things: download, then merge. The download worked; the merge hit lines that changed in both places. Your files are safe — Git simply paused so you can decide.",
-    steps: [
-      { title: "See which files need attention",
-        text: "Conflicted files are listed under 'Unmerged paths' as 'both modified'.",
-        command: "git status" },
-      { title: "Open a conflicted file",
-        text: "It now contains both versions, separated by marker lines. In VS Code you get buttons like 'Accept Current / Incoming / Both'.",
-        example: "<<<<<<< HEAD\nyour lines\n=======\ntheir lines\n>>>>>>> origin/main" },
-      { title: "Edit until it reads like normal code",
-        text: "Remove every <<<<<<<, ======= and >>>>>>> line, keep the correct logic, then save." },
-      { title: "Mark the file as resolved", command: "git add app.js" },
-      { title: "Commit the finished merge", command: 'git commit -m "Resolve merge conflict in app.js"' }
+    done:"The red banner disappears and GitHub says the branch has no conflicts.",
+    tip:"Sync with main every few days while the PR is open. Small PRs conflict far less." },
+
+  { id:"pull-conflict", cat:"conflicts", time:"8 min", title:"git pull stopped with CONFLICT",
+    err:"CONFLICT (content): Merge conflict in app.js\nAutomatic merge failed; fix conflicts and then commit.",
+    chips:["local changes would be overwritten","I'm stuck in an editor","I want to undo everything"],
+    why:"git pull downloads, then merges. The download worked; the merge hit lines changed in both places. Your files are safe — Git paused so you can decide.",
+    steps:[
+      { title:"See which files need attention", cmd:"git status" },
+      { title:"Open a conflicted file", text:"VS Code offers Accept Current / Incoming / Both above each block." },
+      { title:"Edit until it reads like normal code", text:"Remove every marker line, keep the correct logic, save." },
+      { title:"Mark it resolved", cmd:"git add {file}" },
+      { title:"Commit the finished merge", cmd:'git commit -m "Resolve merge conflict"' }
     ],
-    done: "git status says 'nothing to commit, working tree clean' and no marker lines are left in the file.",
-    tip: "Pull before you start working each day. Conflicts shrink when changes are small."
-  },
-  {
-    id: "abort-merge", category: "conflicts", time: "2 min",
-    title: "I'm lost in a merge — take me back",
-    error: "error: you need to resolve your current index first",
-    chips: ["Nothing happened", "I lost my commits", "not a git repository"],
-    why: "Git keeps a 'before' snapshot whenever a merge or rebase starts, and one command rewinds to it. Aborting is not failure — it is the undo button.",
-    steps: [
-      { title: "Check what is paused",
-        text: "'You have unmerged paths' means a merge. 'rebase in progress' means a rebase.",
-        command: "git status" },
-      { title: "If it is a merge, abort it", command: "git merge --abort" },
-      { title: "If it is a rebase, abort that instead", command: "git rebase --abort" },
-      { title: "Confirm you are back to normal", command: "git status" }
+    done:"git status says working tree clean and no markers remain.",
+    tip:"Pull before you start each day. Conflicts shrink when changes are small." },
+
+  { id:"abort-merge", cat:"conflicts", time:"2 min", title:"I'm lost in a merge — take me back",
+    err:"error: you need to resolve your current index first",
+    chips:["Nothing happened","I lost my commits","not a git repository"],
+    why:"Git keeps a before-snapshot whenever a merge or rebase starts. One command rewinds to it. Aborting is the undo button, not failure.",
+    steps:[
+      { title:"Check what is paused", text:"'Unmerged paths' = merge. 'rebase in progress' = rebase.", cmd:"git status" },
+      { title:"Abort a merge", cmd:"git merge --abort" },
+      { title:"Or abort a rebase", cmd:"git rebase --abort" },
+      { title:"Confirm you are back to normal", cmd:"git status" }
     ],
-    done: "No 'merging' or 'rebasing' in git status. Your work is exactly where it was before.",
-    tip: "Before anything risky, make a spare branch: git branch backup. It is a free save point."
-  },
-  {
-    id: "update-pr", category: "pr", time: "4 min",
-    title: "A reviewer asked for changes",
-    error: '✗ Changes requested — "Could you also handle the empty input case?"',
-    chips: ["My PR is not updated", "It still says rejected", "pre-commit hook failed"],
-    why: "A pull request is not a snapshot, it is a live view of your branch. Every new commit you push to that same branch shows up in the pull request automatically. Never close it and open a new one just to address feedback.",
-    steps: [
-      { title: "Switch to the same branch", command: "git switch fix-readme" },
-      { title: "Make the edits in your editor", text: "Same files, same branch. Just fix what the reviewer asked for." },
-      { title: "Stage and commit the fixes",
-        command: 'git add .\ngit commit -m "Handle empty input (review feedback)"' },
-      { title: "Push to the same branch", command: "git push origin fix-readme" },
-      { title: "Reply on GitHub",
-        text: "Answer each comment ('Done in the latest commit ✅') and click 'Re-request review' next to the reviewer's name." }
+    done:"No merging or rebasing in git status; your work is where it was.",
+    tip:"Before anything risky: git branch backup. A free save point." },
+
+  { id:"rebase-conflict", cat:"conflicts", time:"10 min", title:"A rebase stopped on a conflict",
+    err:"error: could not apply a1b2c3d...\nResolve conflicts, then run git rebase --continue.",
+    chips:["I want to undo everything","The markers are still there","It still says rejected"],
+    why:"Rebase replays your commits one at a time onto new main. It stopped because one commit no longer applies cleanly. You may repeat this once per commit.",
+    steps:[
+      { title:"See which commit is stuck", cmd:"git status" },
+      { title:"Fix the markers in the listed files", text:"Keep the right code, delete the marker lines." },
+      { title:"Mark them resolved", cmd:"git add {file}" },
+      { title:"Continue", cmd:"git rebase --continue", warn:"If the next commit also conflicts, repeat steps 2–4. That is normal." },
+      { title:"Or skip a commit you no longer need", cmd:"git rebase --skip" },
+      { title:"Push the rewritten branch", cmd:"git push --force-with-lease origin {branch}", warn:"Only on a branch you own alone. Never main." }
     ],
-    done: "Your new commit appears in the Commits tab and the diff updates automatically.",
-    tip: "Push unfinished work as a Draft pull request if you want early feedback."
-  },
-  {
-    id: "wrong-files", category: "pr", time: "8 min",
-    title: "My pull request contains files I never meant to change",
-    error: "Files changed: 27 — node_modules/, .DS_Store, debug.log…",
-    chips: ["nothing to commit", "pathspec did not match", "I deleted the wrong file"],
-    why: "git add . stages everything that changed, including editor junk, logs and dependencies. Those files rode along into your commit. The fix is to stop tracking them (while keeping them on your disk) and tell Git to ignore them forever.",
-    steps: [
-      { title: "Switch to your pull request branch", command: "git switch fix-readme" },
-      { title: "Stop tracking the junk files",
-        text: "--cached means 'stop tracking, keep the file on my computer'. Use -r for a whole folder.",
-        command: "git rm --cached debug.log\ngit rm -r --cached node_modules",
-        warning: "Only untrack files that should never be in the repo. Never untrack your real source files." },
-      { title: "Add them to .gitignore",
-        text: "One pattern per line. This stops them coming back.",
-        command: 'echo "node_modules/" >> .gitignore\necho "debug.log" >> .gitignore\necho ".DS_Store" >> .gitignore' },
-      { title: "Commit the cleanup",
-        command: 'git add .gitignore\ngit commit -m "Remove accidental files and update .gitignore"' },
-      { title: "Push and check the Files changed tab", command: "git push origin fix-readme" }
+    done:"No rebase in progress, and the PR shows a clean linear history.",
+    tip:"Merge is friendlier than rebase for beginners. Rebase when the project asks." },
+
+  { id:"update-pr", cat:"pr", time:"4 min", title:"A reviewer asked for changes",
+    err:'✗ Changes requested — "Could you also handle empty input?"',
+    chips:["My PR is not updated","It still says rejected","pre-commit hook failed"],
+    why:"A PR is a live view of your branch, not a snapshot. Every commit you push to that branch appears automatically. Never close it and open a new one for feedback.",
+    steps:[
+      { title:"Switch to the same branch", cmd:"git switch {branch}" },
+      { title:"Make the edits", text:"Same files, same branch." },
+      { title:"Commit the fixes", cmd:'git add {file}\ngit commit -m "Handle empty input (review feedback)"' },
+      { title:"Push to the same branch", cmd:"git push origin {branch}" },
+      { title:"Reply on GitHub", text:"Answer each comment, then click Re-request review." }
     ],
-    done: "The Files changed tab lists only the files you meant to edit.",
-    tip: "Run git status before every commit, and add a .gitignore at the start of the project."
-  },
-  {
-    id: "out-of-date", category: "pr", time: "5 min",
-    title: "My branch is out of date with the base branch",
-    error: "This branch is out-of-date with the base branch. [Update branch]",
-    chips: ["already up to date", "I don't have upstream", "need to specify how to reconcile"],
-    why: "Main moved forward after you created your branch. Your work still applies, but maintainers like to see it tested against the newest code. Updating just means bringing main's new commits into your branch.",
-    steps: [
-      { title: "Switch to your branch", command: "git switch fix-readme" },
-      { title: "Fetch the newest main", text: "Forked project → upstream. Direct clone → origin.", command: "git fetch upstream" },
-      { title: "Merge it into your branch", command: "git merge upstream/main",
-        warning: "If a conflict appears, follow the 'pull request has conflicts' fix, then come back." },
-      { title: "Push the update", command: "git push origin fix-readme" }
+    done:"Your new commit appears in the Commits tab and the diff updates.",
+    tip:"Push unfinished work as a Draft PR if you want early feedback." },
+
+  { id:"wrong-files", cat:"pr", time:"8 min", title:"My PR contains files I never meant to change",
+    err:"Files changed: 27 — node_modules/, .DS_Store, debug.log…",
+    chips:["nothing to commit","pathspec did not match","I deleted the wrong file"],
+    why:"git add . stages everything, including junk and dependencies. Stop tracking them while keeping them on disk, then teach Git to ignore them.",
+    steps:[
+      { title:"Switch to your branch", cmd:"git switch {branch}" },
+      { title:"Stop tracking the junk", text:"--cached keeps the file on your computer. Use -r for a folder.", cmd:"git rm --cached debug.log\ngit rm -r --cached node_modules", warn:"Only untrack files that should never be in the repo." },
+      { title:"Ignore them permanently", text:"Open .gitignore and add one pattern per line: node_modules/ , debug.log , .DS_Store" },
+      { title:"Commit the cleanup", cmd:'git add .gitignore\ngit commit -m "Remove accidental files and update .gitignore"' },
+      { title:"Push and re-check Files changed", cmd:"git push origin {branch}" }
     ],
-    done: "The out-of-date banner disappears and the tests run again against the newest main.",
-    tip: "If there are no conflicts, GitHub's 'Update branch' button does all of this for you."
-  },
-  {
-    id: "push-rejected", category: "push", time: "5 min",
-    title: "Push rejected — remote contains work I don't have",
-    error: "! [rejected] main -> main (fetch first)\nerror: failed to push some refs",
-    chips: ["It still says rejected", "need to specify how to reconcile", "local changes would be overwritten"],
-    why: "Someone (or you from another machine, or an edit made on the GitHub website) added commits after your last sync. Git refuses to overwrite them. The remedy is: combine first, then push.",
-    steps: [
-      { title: "Pull the remote's new commits",
-        text: "This downloads their work and merges it with yours. Use your branch name if you are not on main.",
-        command: "git pull origin main" },
-      { title: "If an editor opens, save and close it",
-        text: "Git wants a merge message; the default is fine.",
-        warning: "Stuck in Vim? Press Esc, type :wq and press Enter. Everyone gets trapped once." },
-      { title: "Resolve conflicts if any appear", text: "See the 'git pull stopped with CONFLICT' fix, then continue here." },
-      { title: "Push again", command: "git push origin main" }
+    done:"The Files changed tab lists only the files you meant to edit.",
+    tip:"Run git status before every commit. Add .gitignore at project start." },
+
+  { id:"out-of-date", cat:"pr", time:"5 min", title:"My branch is out of date with the base branch",
+    err:"This branch is out-of-date with the base branch. [Update branch]",
+    chips:["already up to date","I don't have upstream","need to specify how to reconcile"],
+    why:"Main moved forward after you branched. Updating brings main's new commits into your branch so the PR is tested against current code.",
+    steps:[
+      { title:"Switch to your branch", cmd:"git switch {branch}" },
+      { title:"Fetch the newest main", cmd:"git fetch upstream" },
+      { title:"Merge it in", cmd:"git merge upstream/main", warn:"If a conflict appears, follow the conflicts fix, then return here." },
+      { title:"Push", cmd:"git push origin {branch}" }
     ],
-    done: "The push prints 'main -> main' with no 'rejected' line.",
-    tip: "Run git pull before you start working and before you push."
-  },
-  {
-    id: "auth-failed", category: "push", time: "10 min",
-    title: "GitHub says password authentication was removed",
-    error: "remote: Support for password authentication was removed.\nfatal: Authentication failed",
-    chips: ["authentication failed", "Permission denied (publickey)", "denied to my username"],
-    why: "Since 2021 GitHub no longer accepts your account password over HTTPS. You use a Personal Access Token (a long generated password) or an SSH key instead. The easiest path is the GitHub CLI, which logs you in once.",
-    steps: [
-      { title: "Easy road: install GitHub CLI and log in",
-        text: "Get it from cli.github.com, then run this. Choose GitHub.com → HTTPS → login with a browser.",
-        command: "gh auth login" },
-      { title: "Or create a token on GitHub",
-        text: "Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token. Tick the 'repo' scope and copy the token — you only see it once." },
-      { title: "Use the token as your password",
-        text: "On the next push: username = your GitHub username, password = paste the token. Nothing appears while you paste; that is normal." },
-      { title: "Make Git remember it (run only your system's line)",
-        command: 'git config --global credential.helper manager\ngit config --global credential.helper osxkeychain\ngit config --global credential.helper "cache --timeout=86400"',
-        warning: "Line 1 = Windows, line 2 = macOS, line 3 = Linux. Run one, not all three." },
-      { title: "Push again to confirm", command: "git push" }
+    done:"The banner disappears and CI re-runs against the newest main.",
+    tip:"With no conflicts, GitHub's Update branch button does this for you." },
+
+  { id:"squash", cat:"pr", time:"8 min", title:"The maintainer asked me to squash my commits",
+    err:'"Please squash these 9 commits into one before we merge."',
+    chips:["I'm stuck in an editor","I lost my commits","force push"],
+    why:"Projects like one logical change per commit. Squashing folds commits together while keeping every line of code. A soft reset does it without an interactive editor.",
+    steps:[
+      { title:"Back up first", cmd:"git branch backup-{branch}" },
+      { title:"Get the current base", cmd:"git fetch upstream" },
+      { title:"Fold your commits back into staging", text:"--soft moves the label only. Every edit stays staged.", cmd:"git reset --soft upstream/main" },
+      { title:"Make one clean commit", cmd:'git commit -m "fix: validate empty input (#123)"' },
+      { title:"Update your PR branch", cmd:"git push --force-with-lease origin {branch}", warn:"Safe on your own PR branch. It refuses if someone else pushed meanwhile." }
     ],
-    done: "Push works without a password prompt, and future pushes just work.",
-    tip: "Tokens are passwords. Never paste one into your code or a commit."
-  },
-  {
-    id: "large-file", category: "push", time: "10 min",
-    title: "Push rejected — file is bigger than 100 MB",
-    error: "remote: error: File data/big.csv is 156 MB; exceeds GitHub's limit of 100 MB",
-    chips: ["It still says rejected", "I lost my commits", "nothing to commit"],
-    why: "GitHub blocks files over 100 MB. Deleting the file in a new commit is not enough, because it still lives inside the older commit you are pushing. You have to remove it from the commit itself.",
-    steps: [
-      { title: "Check the big file is only in your last commit", command: "git log --oneline -5",
-        warning: "If the file was added several commits ago, this simple fix is not enough — ask a maintainer about git filter-repo." },
-      { title: "Undo the last commit but keep all your files",
-        text: "--soft keeps every change staged. Nothing on your disk is touched.",
-        command: "git reset --soft HEAD~1" },
-      { title: "Take the big file out of the staging area", command: "git restore --staged data/big.csv" },
-      { title: "Ignore it so it cannot come back", command: 'echo "data/big.csv" >> .gitignore\ngit add .gitignore' },
-      { title: "Commit your real work and push", command: 'git commit -m "Add analysis script"\ngit push origin main' }
+    done:"The Commits tab shows one commit; Files changed is unchanged.",
+    tip:"If it looks wrong: git reset --hard backup-{branch} restores the original." },
+
+  { id:"push-rejected", cat:"push", time:"5 min", title:"Push rejected — remote contains work I don't have",
+    err:"! [rejected] main -> main (fetch first)\nerror: failed to push some refs",
+    chips:["It still says rejected","need to specify how to reconcile","local changes would be overwritten"],
+    why:"Someone (or you elsewhere, or a GitHub web edit) added commits after your last sync. Git refuses to overwrite them. Combine first, then push.",
+    steps:[
+      { title:"Pull the remote's commits", cmd:"git pull origin {branch}" },
+      { title:"If an editor opens, save and close", text:"The default merge message is fine.", warn:"Stuck in Vim? Press Esc, type :wq, press Enter." },
+      { title:"Resolve conflicts if any appear", text:"Then commit and continue." },
+      { title:"Push again", cmd:"git push origin {branch}" }
     ],
-    done: "The push completes. The big file is still on your computer, just not inside Git.",
-    tip: "Need to share big data? Ask the project about Git LFS or release attachments."
-  },
-  {
-    id: "permission-denied", category: "fork", time: "8 min",
-    title: "Permission denied pushing to a repo I don't own",
-    error: "remote: Permission to someorg/project.git denied to yourname.\nfatal: ... error: 403",
-    chips: ["denied to my username", "Permission denied (publickey)", "src refspec does not match"],
-    why: "You cloned the project directly, but you cannot push to someone else's repository. The open-source way is: fork it, push to your own copy, then send a pull request from there.",
-    steps: [
-      { title: "Fork the repo on GitHub", text: "Open the project page and click Fork (top right). Now you own yourname/project." },
-      { title: "Point origin at your fork",
-        text: "Your commits and branches stay exactly as they are — only the address changes.",
-        command: "git remote set-url origin https://github.com/YOUR-NAME/project.git" },
-      { title: "Keep the original connected as upstream",
-        command: "git remote add upstream https://github.com/ORIGINAL-OWNER/project.git" },
-      { title: "Push to your fork", command: "git push -u origin fix-readme" },
-      { title: "Open the pull request",
-        text: "GitHub shows a 'Compare & pull request' banner. Base = the original's main, compare = your branch." }
+    done:"The push prints your branch name with no 'rejected'.",
+    tip:"Pull before you start and before you push." },
+
+  { id:"auth-failed", cat:"push", time:"10 min", title:"GitHub says password authentication was removed",
+    err:"remote: Support for password authentication was removed.\nfatal: Authentication failed",
+    chips:["authentication failed","Permission denied (publickey)","denied to my username"],
+    why:"GitHub no longer accepts your account password over HTTPS. Use a personal access token, or the GitHub CLI which stores the login for you.",
+    steps:[
+      { title:"Easy road: GitHub CLI", text:"Install from cli.github.com, then choose GitHub.com → HTTPS → browser login.", cmd:"gh auth login" },
+      { title:"Or create a token", text:"Settings → Developer settings → Personal access tokens (classic). Tick repo, copy it once." },
+      { title:"Use the token as your password", text:"Username = your GitHub username. Nothing shows while you paste — that is normal." },
+      { title:"Let Git remember it — run only your system's line", cmd:"git config --global credential.helper manager" },
+      { title:"macOS instead?", cmd:"git config --global credential.helper osxkeychain" },
+      { title:"Linux instead?", cmd:'git config --global credential.helper "cache --timeout=86400"' },
+      { title:"Push again", cmd:"git push" }
     ],
-    done: "The push succeeds to your fork and the pull request appears on the original repo.",
-    tip: "For projects you don't maintain: fork first, then clone your fork."
-  },
-  {
-    id: "sync-fork", category: "fork", time: "6 min",
-    title: "My fork is behind the original repository",
-    error: "This branch is 23 commits behind original:main",
-    chips: ["upstream does not appear to be a git repository", "already up to date", "refusing to merge unrelated histories"],
-    why: "A fork is a photo taken on the day you forked it — it does not update itself. You connect the original repo as a second remote called upstream, pull its new commits, and push them to your fork.",
-    steps: [
-      { title: "Check which remotes you have", text: "origin = your fork. If upstream is missing, add it in the next step.", command: "git remote -v" },
-      { title: "One time only: register the original repo", command: "git remote add upstream https://github.com/ORIGINAL-OWNER/REPO.git" },
-      { title: "Download its newest work", command: "git fetch upstream" },
-      { title: "Update your local main", command: "git switch main\ngit merge upstream/main" },
-      { title: "Push the freshness to your fork", command: "git push origin main" }
+    done:"Push works without a password prompt.",
+    tip:"Tokens are passwords. Never commit one." },
+
+  { id:"large-file", cat:"push", time:"10 min", title:"Push rejected — file is bigger than 100 MB",
+    err:"remote: error: File data/big.csv is 156 MB; exceeds GitHub's limit of 100 MB",
+    chips:["It still says rejected","I lost my commits","nothing to commit"],
+    why:"GitHub blocks files over 100 MB. Deleting it in a new commit is not enough — it still lives inside the older commit you are pushing.",
+    steps:[
+      { title:"Back up your branch", cmd:"git branch backup-{branch}" },
+      { title:"Check the file is only in recent commits", cmd:"git log --oneline -5", warn:"If it was added long ago, ask a maintainer about git filter-repo." },
+      { title:"Fold the commits back, keeping all files", cmd:"git reset --soft origin/main" },
+      { title:"Unstage the big file", cmd:"git restore --staged data/big.csv" },
+      { title:"Ignore it", text:"Add data/big.csv to .gitignore, then stage that file.", cmd:"git add .gitignore" },
+      { title:"Recommit and push", cmd:'git commit -m "Add analysis script"\ngit push origin {branch}' }
     ],
-    done: "Your fork now says it is even with original:main.",
-    tip: "GitHub's 'Sync fork' button does this on the server. Afterwards run git pull locally."
-  },
-  {
-    id: "remote-exists", category: "fork", time: "3 min",
-    title: "error: remote origin already exists",
-    error: "error: remote origin already exists",
-    chips: ["not a git repository", "authentication failed", "src refspec does not match"],
-    why: "You ran git remote add origin in a repo that already has one — common when following two tutorials at once. You don't need to add it, just point the existing one at the right address.",
-    steps: [
-      { title: "See where origin points right now", text: "If the address is already correct, you are done.", command: "git remote -v" },
-      { title: "Change the address instead of adding", command: "git remote set-url origin https://github.com/YOUR-NAME/REPO.git" },
-      { title: "Check it worked", command: "git remote -v" }
+    done:"The push completes; the big file stays on disk but not in Git.",
+    tip:"Need to share big data? Ask about Git LFS or release attachments." },
+
+  { id:"secret-leak", cat:"push", time:"12 min", title:"I committed an API key or .env file",
+    err:"remote: error: GH013 Push cannot contain secrets",
+    chips:["It still says rejected","I lost my commits","force push"],
+    why:"Assume a pushed secret is already compromised — bots scrape public commits within minutes. Rotating the key is the real fix; removing it from Git is secondary.",
+    steps:[
+      { title:"Revoke the key at its provider first", text:"Dashboard → revoke and reissue. Do this before anything else.", warn:"A force-pushed secret can persist in forks and caches. Rotation is mandatory." },
+      { title:"Stop tracking the file", cmd:"git rm --cached .env" },
+      { title:"Ignore it", text:"Add .env to .gitignore; keep .env.example with fake values.", cmd:"git add .gitignore" },
+      { title:"If it is only in your last commit, fold it away", cmd:"git reset --soft HEAD~1" },
+      { title:"Recommit without the secret", cmd:'git add {file}\ngit commit -m "Load config from environment"' },
+      { title:"Update your branch", cmd:"git push --force-with-lease origin {branch}", warn:"If it reached main or another repo, tell a maintainer immediately." }
     ],
-    done: "Both lines show the repository you actually want.",
-    tip: "Remember the trio: remote add (create), remote set-url (change), remote -v (look)."
-  },
-  {
-    id: "wrong-branch", category: "branch", time: "5 min",
-    title: "I made my changes on the wrong branch",
-    error: "git status on main shows edits that belong on a feature branch",
-    chips: ["local changes would be overwritten", "I lost my commits", "pathspec did not match"],
-    why: "Uncommitted changes are not attached to any branch — they float in your working folder, so Git can carry them somewhere else. If you already committed, branches are just movable labels, so we move the label instead of the work.",
-    steps: [
-      { title: "Not committed yet, and the branch does not exist? Just create it",
-        text: "Creating a branch carries your uncommitted edits along automatically. Skip to step 4.",
-        command: "git switch -c fix-readme" },
-      { title: "Not committed, but the branch already exists? Pocket the edits",
-        command: 'git stash push -m "my edits"\ngit switch fix-readme\ngit stash pop' },
-      { title: "Already committed on main? Save the commit on a new branch",
-        text: "This puts a new label on your commit, then rewinds main to match the server.",
-        command: "git branch fix-readme\ngit fetch origin\ngit reset --hard origin/main\ngit switch fix-readme",
-        warning: "--hard deletes uncommitted edits on main. Your commit is safe on the new branch — that is why we create it first." },
-      { title: "Push the correct branch", command: "git push -u origin fix-readme" }
+    done:"The key is revoked, the file is untracked and ignored, and the diff is clean.",
+    tip:"Use .env plus .gitignore from day one, and enable GitHub push protection." },
+
+  { id:"permission-denied", cat:"fork", time:"8 min", title:"Permission denied pushing to a repo I don't own",
+    err:"remote: Permission to org/project.git denied to yourname.\nfatal: ... error: 403",
+    chips:["denied to my username","Permission denied (publickey)","src refspec does not match"],
+    why:"You cloned the project directly. Strangers cannot push to other people's repositories. Fork it, push to your copy, send a pull request.",
+    steps:[
+      { title:"Fork on GitHub", text:"Click Fork on the project page." },
+      { title:"Point origin at your fork", cmd:"git remote set-url origin https://github.com/{repo}.git" },
+      { title:"Keep the original as upstream", cmd:"git remote add upstream https://github.com/{upstream}.git" },
+      { title:"Push to your fork", cmd:"git push -u origin {branch}" },
+      { title:"Open the pull request", text:"Base = original/main, compare = your branch." }
     ],
-    done: "main matches the server, and your work lives on the feature branch.",
-    tip: "Make 'git switch -c my-fix' a habit before touching any file. Branch first, edit second."
-  },
-  {
-    id: "detached-head", category: "branch", time: "3 min",
-    title: "Git says I'm in 'detached HEAD' state",
-    error: "You are in 'detached HEAD' state… commits here will be orphaned.",
-    chips: ["I lost my commits", "src refspec does not match", "nothing to commit"],
-    why: "You checked out a commit or a tag directly, so you are standing on a snapshot instead of a branch. It sounds scary but it is harmless — give your position a branch name and you are home.",
-    steps: [
-      { title: "Made commits you want to keep? Name them",
-        text: "This creates a branch exactly where you stand, so nothing is orphaned.",
-        command: "git switch -c save-my-work" },
-      { title: "Just looking around? Go back to a real branch", command: "git switch main" },
-      { title: "Confirm you are on a branch", command: "git status" }
+    done:"The push succeeds to your fork and the PR appears on the original repo.",
+    tip:"Fork first, then clone your fork." },
+
+  { id:"sync-fork", cat:"fork", time:"6 min", title:"My fork is behind the original repository",
+    err:"This branch is 23 commits behind original:main",
+    chips:["upstream does not appear to be a git repository","already up to date","refusing to merge unrelated histories"],
+    why:"A fork is a photo taken the day you forked it. Connect the original as upstream, pull its commits, push them to your fork.",
+    steps:[
+      { title:"Check your remotes", cmd:"git remote -v" },
+      { title:"Register the original once", cmd:"git remote add upstream https://github.com/{upstream}.git" },
+      { title:"Download its work", cmd:"git fetch upstream" },
+      { title:"Update local main", cmd:"git switch main\ngit merge upstream/main" },
+      { title:"Push to your fork", cmd:"git push origin main" }
     ],
-    done: "git status starts with 'On branch …' instead of 'HEAD detached'.",
-    tip: "To explore old code safely: git switch -c look-around a1b2c3d."
-  },
-  {
-    id: "undo-commit", category: "commit", time: "3 min",
-    title: "Undo my last commit but keep the changes",
-    error: "You committed too early — but the code itself is fine.",
-    chips: ["I lost my commits", "It still says rejected", "Please tell me who you are"],
-    why: "git reset --soft HEAD~1 slides the branch label back one commit while leaving every change staged. Think 'uncommit', not 'delete'. The dangerous cousin is --hard, which throws edits away.",
-    steps: [
-      { title: "Was the commit already pushed?",
-        text: "Not pushed → continue below. Already pushed and shared → jump to step 4 and use revert instead." },
-      { title: "Uncommit, keeping everything staged",
-        text: "HEAD~1 means 'one commit before now'. Your files do not change at all.",
-        command: "git reset --soft HEAD~1" },
-      { title: "Fix what was wrong and commit again",
-        command: 'git add missing-file.js\ngit commit -m "A better, complete commit"' },
-      { title: "Already pushed? Revert instead",
-        text: "revert adds a new commit that undoes the old one. It is safe for shared history.",
-        command: "git revert HEAD\ngit push",
-        warning: "Never reset commits other people already pulled — it rewrites shared history." }
+    done:"Your fork says it is even with original:main.",
+    tip:"GitHub's Sync fork button does this server-side; then git pull locally." },
+
+  { id:"wrong-branch", cat:"branch", time:"5 min", title:"I made my changes on the wrong branch",
+    err:"git status on main shows edits that belong on a feature branch",
+    chips:["local changes would be overwritten","I lost my commits","pathspec did not match"],
+    why:"Uncommitted edits float in your working folder and can be carried elsewhere. Committed work is just a label — move the label, not the work.",
+    steps:[
+      { title:"Not committed, branch doesn't exist? Create it", text:"Your edits come along automatically.", cmd:"git switch -c {branch}" },
+      { title:"Not committed, branch exists? Pocket the edits", cmd:'git stash push -m "my edits"\ngit switch {branch}\ngit stash pop' },
+      { title:"Already committed on main? Label the commit first", cmd:"git branch {branch}" },
+      { title:"Then rewind main to the server", cmd:"git fetch origin\ngit reset --hard origin/main", warn:"--hard discards uncommitted edits on main. Your commit is safe on the new branch — that is why step 3 comes first." },
+      { title:"Switch and push", cmd:"git switch {branch}\ngit push -u origin {branch}" }
     ],
-    done: "Locally the premature commit is gone and your edits are intact. Shared: a clean 'Revert …' commit.",
-    tip: "Before committing, run git status then git diff --staged. Ten seconds of looking saves ten minutes of undoing."
-  },
-  {
-    id: "commit-message", category: "commit", time: "2 min",
-    title: "Fix a typo in my last commit message",
-    error: 'git log shows "fix stuf" — you meant "fix stuff".',
-    chips: ["It still says rejected", "force push", "Please tell me who you are"],
-    why: "--amend replaces your most recent commit with a corrected version. For a message-only fix it is instant. If you already pushed to your own pull request branch you need one careful force-push.",
-    steps: [
-      { title: "Rewrite the last commit message", text: "No files change, only the message.",
-        command: 'git commit --amend -m "fix stuff: handle empty input"' },
-      { title: "Not pushed yet? You are done", text: "Nothing else to do." },
-      { title: "Already pushed to your own branch? Update it carefully",
-        command: "git push --force-with-lease origin fix-readme",
-        warning: "Only on a branch that is yours alone. --force-with-lease refuses if someone else pushed meanwhile. Never do this to main." }
+    done:"main matches the server; your work lives on the feature branch.",
+    tip:"Branch first, edit second." },
+
+  { id:"ci-failing", cat:"ci", time:"10 min", title:"The PR checks are failing (red ✗)",
+    err:"Some checks were not successful — 1 failing, 2 successful",
+    chips:["pre-commit hook failed","nothing to commit","It still says rejected"],
+    why:"GitHub ran the project's tests, linter or build against your branch. The summary line is never the real error — the answer is inside the job log.",
+    steps:[
+      { title:"Open the failing job", text:"Click Details next to the red check, expand the red step, read the FIRST error." },
+      { title:"Run the same checks locally", cmd:"npm test" },
+      { title:"Or the linter", cmd:"npm run lint" },
+      { title:"Fix the real failure, then commit", cmd:'git add {file}\ngit commit -m "Fix lint errors"' },
+      { title:"Push — checks re-run automatically", cmd:"git push origin {branch}" }
     ],
-    done: "git log --oneline shows the corrected message.",
-    tip: "Write messages in the imperative: 'add', 'fix', 'remove'."
-  }
+    done:"All checks show a green tick and the merge button becomes available.",
+    tip:"If a check fails on main too, it is not your fault — say so politely in the PR." }
 ];
 
-/* FOLLOW-UP ANSWERS.
-   When someone is still stuck inside a fix, we read what they typed and
-   look for these words. Longer phrases score higher, so the most specific
-   answer wins. "steps" is a list of {text, command}. */
-const stuckAnswers = [
-  {
-    id: "not-a-repo",
-    words: ["not a git repository", "not a git repo"],
-    title: "Your terminal isn't inside the project folder",
-    happening: "Git looks for a hidden .git folder in the directory your terminal is sitting in. This message means it isn't there — usually you opened a new terminal (which starts in your home folder) or you are one folder above the project.",
-    steps: [
-      { text: "See which folder you are in.", command: "pwd" },
-      { text: "Move into the project folder you cloned.", command: "cd REPO" },
-      { text: "Check Git is happy here now.", command: "git status" }
-    ],
-    warning: "On Windows, use cd on its own to print the folder. If there is no .git folder anywhere, you cloned into a different place — clone again somewhere you can find."
-  },
-  {
-    id: "no-upstream",
-    words: ["upstream does not appear to be a git repository", "don't have upstream", "no upstream", "no such remote", "unknown revision", "upstream"],
-    title: "The nickname 'upstream' doesn't exist in your clone yet",
-    happening: "Git only creates one remote nickname for you: origin, pointing at whatever you cloned. 'upstream' is a nickname you add once by hand. Until you add it, every command mentioning upstream fails.",
-    steps: [
-      { text: "Look at the nicknames you actually have.", command: "git remote -v" },
-      { text: "Add the original project as upstream (one time only).", command: "git remote add upstream https://github.com/ORIGINAL-OWNER/REPO.git" },
-      { text: "Now the fetch will work.", command: "git fetch upstream" }
-    ],
-    warning: "If you cloned the original repo directly (no fork), there is no upstream — just use origin everywhere the guide says upstream."
-  },
-  {
-    id: "editor-stuck",
-    words: ["stuck in an editor", "stuck in", "vim", ":wq", "can't type", "editor opened", "nano", "merge message"],
-    title: "Git opened a text editor and is waiting for you",
-    happening: "Git wants a message for the merge or commit, so it opened your default editor inside the terminal. If that editor is Vim, typing does nothing until you switch modes — that is why it feels frozen.",
-    steps: [
-      { text: "To accept the message: press Esc, type :wq and press Enter. (In nano: Ctrl+O, Enter, then Ctrl+X.)" },
-      { text: "To cancel instead: press Esc, type :q! and press Enter. Git aborts the commit." },
-      { text: "Make Git use a friendly editor from now on.", command: 'git config --global core.editor "code --wait"' }
-    ],
-    warning: "That last line assumes VS Code is installed. Use nano instead of code --wait if you prefer a simple terminal editor."
-  },
-  {
-    id: "local-changes",
-    words: ["local changes would be overwritten", "commit your changes or stash", "please commit or stash", "would be overwritten by merge"],
-    title: "Uncommitted edits are in the way",
-    happening: "You have edits you haven't committed, and the pull or merge needs to change those same files. Git refuses rather than silently destroying your work. Park the edits, do the update, then bring them back.",
-    steps: [
-      { text: "See which files have uncommitted edits.", command: "git status" },
-      { text: "Put those edits in a pocket.", command: 'git stash push -m "before updating"' },
-      { text: "Do the update that was blocked.", command: "git pull" },
-      { text: "Take your edits back out.", command: "git stash pop" }
-    ],
-    warning: "If stash pop reports a conflict, resolve it like any other conflict: edit the file, git add it, then commit."
-  },
-  {
-    id: "divergent",
-    words: ["need to specify how to reconcile", "divergent branches", "pull.rebase", "fatal: need to specify"],
-    title: "Git is asking how you like to combine histories",
-    happening: "Both your branch and the remote have new commits. Newer Git versions refuse to guess whether you want a merge or a rebase. It is a one-time preference question, not a problem with your work.",
-    steps: [
-      { text: "Choose merge — the safest option for beginners.", command: "git config --global pull.rebase false" },
-      { text: "Run the pull again.", command: "git pull" }
-    ],
-    warning: "If a merge message editor opens, save and close it. If conflicts appear, resolve them and commit."
-  },
-  {
-    id: "unrelated-histories",
-    words: ["refusing to merge unrelated histories", "unrelated histories"],
-    title: "The two repositories share no common starting point",
-    happening: "This happens when GitHub created the repo with a README, and you separately ran git init on your own folder. Both have history, but neither descends from the other, so Git stops.",
-    steps: [
-      { text: "Allow the two histories to join.", command: "git pull origin main --allow-unrelated-histories" },
-      { text: "Resolve any conflicts, then commit.", command: 'git add .\ngit commit -m "Join local and remote history"' },
-      { text: "Push and link the branch.", command: "git push -u origin main" }
-    ],
-    warning: "Only use that flag when you are sure both sides really are the same project."
-  },
-  {
-    id: "src-refspec",
-    words: ["src refspec", "does not match any"],
-    title: "Git can't find a branch with that name",
-    happening: "Either the branch name is spelled differently, or you haven't made your first commit yet. A branch does not really exist until it has at least one commit, so there is nothing to push.",
-    steps: [
-      { text: "Check the exact branch name you are on.", command: "git branch --show-current" },
-      { text: "If it says nothing, make your first commit.", command: 'git add .\ngit commit -m "First commit"' },
-      { text: "Push using the real branch name.", command: "git push -u origin BRANCH" }
-    ]
-  },
-  {
-    id: "pathspec",
-    words: ["pathspec", "did not match any file"],
-    title: "That file or branch name doesn't exist from where you stand",
-    happening: "Git paths are relative to your current folder, and names are case-sensitive. This error means Git looked and found nothing matching what you typed.",
-    steps: [
-      { text: "See the real file names and their paths.", command: "git status" },
-      { text: "See the real branch names, including remote ones.", command: "git branch -a" },
-      { text: "Copy the exact name from that output instead of typing it from memory." }
-    ],
-    warning: "If the branch only exists on the server, fetch first: git fetch, then switch to it."
-  },
-  {
-    id: "who-are-you",
-    words: ["please tell me who you are", "user.email", "identity unknown", "empty ident"],
-    title: "Git doesn't know who to credit the commit to",
-    happening: "Every commit stores a name and an email. This is local configuration, not a login — Git just needs the label to stamp on your work.",
-    steps: [
-      { text: "Set your name and the email you use on GitHub.", command: 'git config --global user.name "Your Name"\ngit config --global user.email "you@example.com"' },
-      { text: "Run the commit again.", command: 'git commit -m "Your message"' }
-    ],
-    warning: "Use an email that is listed in GitHub → Settings → Emails, otherwise your commits won't link to your profile."
-  },
-  {
-    id: "nothing-to-commit",
-    words: ["nothing to commit", "working tree clean", "nothing happened", "no changes added"],
-    title: "Git sees no new changes to save",
-    happening: "Three usual reasons: your edits are already committed, you edited files in a different folder than the one your terminal is in, or the file is being ignored by .gitignore.",
-    steps: [
-      { text: "Check the folder and the state.", command: "git status" },
-      { text: "Check whether your work is already saved.", command: "git log --oneline -3" },
-      { text: "Check whether the file is being ignored.", command: "git check-ignore -v FILE" }
-    ],
-    warning: "If check-ignore prints a line, that .gitignore rule is why the file never appears. Remove the rule if the file belongs in the repo."
-  },
-  {
-    id: "auth-failed",
-    words: ["authentication failed", "support for password authentication", "password", "token", "401"],
-    title: "GitHub rejected your credentials",
-    happening: "Over HTTPS, GitHub no longer accepts your account password. It wants a personal access token, or a login stored by the GitHub CLI. An old, wrong password saved in your keychain will keep failing until you replace it.",
-    steps: [
-      { text: "Log in once with the GitHub CLI (from cli.github.com).", command: "gh auth login" },
-      { text: "Or clear the saved wrong password, then push and paste a token as the password.", command: "git credential reject" },
-      { text: "Try the push again.", command: "git push" }
-    ],
-    warning: "Create a token at GitHub → Settings → Developer settings → Personal access tokens, with the repo scope."
-  },
-  {
-    id: "ssh-key",
-    words: ["permission denied (publickey)", "publickey", "host key verification", "ssh"],
-    title: "You're using an SSH address without a registered key",
-    happening: "Your remote URL starts with git@github.com, which requires an SSH key that GitHub recognises. Your machine either has no key or never uploaded it. Switching to HTTPS is the quickest way out.",
-    steps: [
-      { text: "Confirm the address really is SSH.", command: "git remote -v" },
-      { text: "Switch to the HTTPS address instead.", command: "git remote set-url origin https://github.com/YOUR-NAME/REPO.git" },
-      { text: "Push again (use a token as the password).", command: "git push" }
-    ],
-    warning: "Prefer SSH long-term? Run ssh-keygen -t ed25519 -C \"you@example.com\", then paste the .pub file contents into GitHub → Settings → SSH keys."
-  },
-  {
-    id: "permission-403",
-    words: ["denied to", "permission to", "403", "permission denied"],
-    title: "You're pushing to a repository you don't own",
-    happening: "A 403 with your username in it means GitHub knows who you are but you have no write access. You need your own fork, then a pull request from it.",
-    steps: [
-      { text: "Click Fork on the original project page first." },
-      { text: "Point origin at your fork.", command: "git remote set-url origin https://github.com/YOUR-NAME/REPO.git" },
-      { text: "Push to your own copy.", command: "git push -u origin BRANCH" }
-    ]
-  },
-  {
-    id: "markers-left",
-    words: ["<<<<<<<", "conflict markers", "markers are still", "markers", "unmerged", "both modified"],
-    title: "The conflict isn't marked as resolved yet",
-    happening: "Two things keep a conflict 'open': marker lines still sitting inside the file, or the file being edited but never added. Git counts a conflict as unresolved until you run git add on that file.",
-    steps: [
-      { text: "List the files Git still considers unmerged.", command: "git status" },
-      { text: "Search the file for <<<<<<<, ======= and >>>>>>> and delete those lines, keeping the correct code." },
-      { text: "Mark each cleaned file as resolved.", command: "git add FILE" },
-      { text: "Finish the merge.", command: "git commit" }
-    ],
-    warning: "Leaving even one marker line behind will break the build — search the whole file, not just the first block."
-  },
-  {
-    id: "already-up-to-date",
-    words: ["already up to date", "already up-to-date"],
-    title: "You pulled from a place that has nothing new",
-    happening: "'Already up to date' means the branch you merged from has no commits you're missing. Most often you pulled from your own fork (origin), which is behind, instead of the original project (upstream).",
-    steps: [
-      { text: "Check which repos your nicknames point at.", command: "git remote -v" },
-      { text: "Fetch from the original project instead.", command: "git fetch upstream" },
-      { text: "Merge that into your branch.", command: "git merge upstream/main" }
-    ]
-  },
-  {
-    id: "pr-not-updated",
-    words: ["pr is not updated", "not updated", "everything up-to-date", "not showing my commit", "still shows old"],
-    title: "Your commit went somewhere the pull request isn't watching",
-    happening: "A pull request follows one specific branch on one specific fork. If you committed on a different branch, or pushed to a different remote, the PR won't change. 'Everything up-to-date' means Git had nothing new to send from this branch.",
-    steps: [
-      { text: "Check which branch you are actually on.", command: "git branch --show-current" },
-      { text: "Check your commit exists here.", command: "git log --oneline -3" },
-      { text: "Push that exact branch to your fork.", command: "git push origin BRANCH" },
-      { text: "On the PR page, confirm the branch name next to 'wants to merge' matches." }
-    ]
-  },
-  {
-    id: "lost-work",
-    words: ["undo everything", "lost", "deleted", "gone", "disappeared", "reflog", "scared", "panic", "ruined"],
-    title: "Breathe — your commits are almost certainly still there",
-    happening: "Git keeps a private diary of everywhere your branch pointer has been, called the reflog, for about 90 days. Reset, rebase and even deleted branches leave entries behind. You can point a new branch at any of them.",
-    steps: [
-      { text: "Open the diary. Each line shows a position and what happened.", command: "git reflog" },
-      { text: "Find the line from before things went wrong, then create a branch there.", command: "git branch rescue HEAD@{2}" },
-      { text: "Look at your recovered work.", command: "git switch rescue\ngit log --oneline -5" }
-    ],
-    warning: "Uncommitted edits that were never staged are the one thing Git can't recover. Check your editor's local history / undo before anything else."
-  },
-  {
-    id: "index-lock",
-    words: ["index.lock", "unable to create", "file exists"],
-    title: "A leftover lock file is blocking Git",
-    happening: "Git creates .git/index.lock while it writes, and deletes it afterwards. If a command crashed, or an editor or antivirus is holding it, the file stays behind and every new command refuses to start.",
-    steps: [
-      { text: "Close any other terminal, Git GUI or editor that might be running Git." },
-      { text: "Delete the stale lock file (macOS / Linux).", command: "rm .git/index.lock" },
-      { text: "On Windows, use this instead.", command: "del .git\\index.lock" },
-      { text: "Check Git works again.", command: "git status" }
-    ],
-    warning: "Only delete this file when no Git command is running. Deleting it mid-operation can corrupt the index."
-  },
-  {
-    id: "hook-failed",
-    words: ["pre-commit", "husky", "hook", "lint", "eslint", "prettier"],
-    title: "The project's automatic checks blocked your commit",
-    happening: "Many projects run a script before every commit (formatting, linting, tests). The commit was refused because a check failed. The useful information is in the lines above the word 'hook'.",
-    steps: [
-      { text: "Run the project's checks yourself to see the full report.", command: "npm run lint" },
-      { text: "Fix what it lists, then stage and commit again.", command: 'git add .\ngit commit -m "Your message"' }
-    ],
-    warning: "Don't reach for --no-verify to skip the checks. The same checks run in CI, so the pull request will fail anyway."
-  },
-  {
-    id: "rejected-again",
-    words: ["rejected", "fetch first", "non-fast-forward", "failed to push"],
-    title: "The remote branch moved again — or you pulled a different branch",
-    happening: "If a pull didn't fix the rejection, you probably pulled one branch and pushed another. The pull must target the exact branch you are pushing, on the exact remote you are pushing to.",
-    steps: [
-      { text: "Check the branch you are on.", command: "git branch --show-current" },
-      { text: "Pull that same branch from the same remote.", command: "git pull origin BRANCH" },
-      { text: "Push it again.", command: "git push origin BRANCH" }
-    ],
-    warning: "If you rebased or amended a commit that was already pushed, the rejection is expected — see the force-push answer below."
-  },
-  {
-    id: "force-push",
-    words: ["force push", "force-with-lease", "--force", "afraid to force", "force"],
-    title: "You rewrote a commit that was already on the server",
-    happening: "After amend, reset or rebase, your history no longer matches the remote, so a normal push is refused. On a branch that only you use — your own pull request branch — a careful force-push is the correct move.",
-    steps: [
-      { text: "Confirm this branch is yours alone (not main, not shared).", command: "git branch --show-current" },
-      { text: "Push with the safety belt.", command: "git push --force-with-lease origin BRANCH" }
-    ],
-    warning: "--force-with-lease refuses if someone else pushed since your last fetch. Never force-push to main or to a branch other people are working on."
-  }
+/* Follow-up answers: matched against words the user types. */
+const ANSWERS = [
+  { keys:["not a git repository","not a git repo"], title:"Your terminal isn't inside the project folder",
+    why:"Git looks for a hidden .git folder in your current directory. A new terminal usually opens in your home folder instead.",
+    steps:[["See where you are.","pwd"],["Move into the project.","cd {repo}"],["Check Git is happy.","git status"]] },
+  { keys:["upstream does not appear","don't have upstream","no upstream","no such remote","unknown revision","upstream"], title:"The nickname 'upstream' doesn't exist yet",
+    why:"Git creates only one remote nickname for you: origin. 'upstream' is one you add by hand, once.",
+    steps:[["List your nicknames.","git remote -v"],["Add the original.","git remote add upstream https://github.com/{upstream}.git"],["Fetch it.","git fetch upstream"]] },
+  { keys:["stuck in an editor","stuck in","vim",":wq","can't type","editor opened","nano","merge message"], title:"Git opened a text editor and is waiting",
+    why:"Git wants a message and opened your default editor inside the terminal. In Vim, typing does nothing until you switch modes.",
+    steps:[["Accept: press Esc, type :wq, press Enter. (nano: Ctrl+O, Enter, Ctrl+X.)"],["Cancel: press Esc, type :q!, press Enter."],["Use a friendly editor from now on.",'git config --global core.editor "code --wait"']] },
+  { keys:["local changes would be overwritten","commit your changes or stash","please commit or stash","would be overwritten"], title:"Uncommitted edits are in the way",
+    why:"The pull needs to change files you edited but never committed. Git refuses rather than destroy your work.",
+    steps:[["See the files.","git status"],["Pocket the edits.",'git stash push -m "before updating"'],["Do the update.","git pull"],["Bring them back.","git stash pop"]] },
+  { keys:["need to specify how to reconcile","divergent branches","pull.rebase"], title:"Git is asking how to combine histories",
+    why:"Both sides have new commits. Newer Git refuses to guess between merge and rebase. It is a one-time preference question.",
+    steps:[["Choose merge — safest for beginners.","git config --global pull.rebase false"],["Pull again.","git pull"]] },
+  { keys:["refusing to merge unrelated histories","unrelated histories"], title:"The two repositories share no starting point",
+    why:"GitHub created the repo with a README while you separately ran git init locally. Neither history descends from the other.",
+    steps:[["Allow them to join.","git pull origin main --allow-unrelated-histories"],["Resolve, then commit.",'git add .\ngit commit -m "Join local and remote history"'],["Push.","git push -u origin main"]] },
+  { keys:["src refspec","does not match any"], title:"Git can't find a branch with that name",
+    why:"Either the name is spelled differently, or you have no commits yet — a branch does not exist until its first commit.",
+    steps:[["Check the exact name.","git branch --show-current"],["If empty, make a first commit.",'git add .\ngit commit -m "First commit"'],["Push the real name.","git push -u origin {branch}"]] },
+  { keys:["pathspec","did not match any file"], title:"That file or branch name doesn't exist from here",
+    why:"Git paths are relative to your current folder, and names are case-sensitive.",
+    steps:[["See real file names.","git status"],["See real branch names.","git branch -a"],["Copy the exact name from that output."]] },
+  { keys:["please tell me who you are","user.email","identity unknown","empty ident"], title:"Git doesn't know who to credit",
+    why:"Every commit stores a name and email. This is local configuration, not a login.",
+    steps:[["Set them.",'git config --global user.name "Your Name"'],["And your GitHub email.",'git config --global user.email "you@example.com"'],["Commit again.",'git commit -m "Your message"']] },
+  { keys:["nothing to commit","working tree clean","nothing happened","no changes added"], title:"Git sees no new changes to save",
+    why:"Either the edits are already committed, you edited a different folder, or the file is ignored by .gitignore.",
+    steps:[["Check state and folder.","git status"],["Check if already saved.","git log --oneline -3"],["Check if it is ignored.","git check-ignore -v {file}"]] },
+  { keys:["authentication failed","password","token","401","publickey","ssh"], title:"GitHub rejected your credentials",
+    why:"Over HTTPS GitHub wants a token, not your account password. An SSH address needs a registered key. Switching to HTTPS is the quickest way out.",
+    steps:[["Check the address.","git remote -v"],["Switch to HTTPS if it starts with git@.","git remote set-url origin https://github.com/{repo}.git"],["Log in once with the CLI.","gh auth login"],["Push again.","git push"]] },
+  { keys:["denied to","permission to","403","permission denied"], title:"Pushing to a repository you don't own",
+    why:"GitHub knows who you are but you have no write access. Fork, push to your copy, open a PR.",
+    steps:[["Fork on GitHub first."],["Point origin at your fork.","git remote set-url origin https://github.com/{repo}.git"],["Push.","git push -u origin {branch}"]] },
+  { keys:["<<<<<<<","conflict markers","markers","unmerged","both modified"], title:"The conflict isn't marked as resolved",
+    why:"A conflict stays open until the marker lines are gone AND you run git add on that file.",
+    steps:[["List unmerged files.","git status"],["Delete every marker line, keeping the correct code."],["Mark resolved.","git add {file}"],["Finish.","git commit"]] },
+  { keys:["already up to date","already up-to-date"], title:"You pulled from a place with nothing new",
+    why:"Most often you pulled from your own fork (origin), which is behind, instead of the original (upstream).",
+    steps:[["Check the addresses.","git remote -v"],["Fetch the original.","git fetch upstream"],["Merge it.","git merge upstream/main"]] },
+  { keys:["pr is not updated","not updated","everything up-to-date","not showing my commit"], title:"Your commit went where the PR isn't watching",
+    why:"A PR follows one branch on one fork. A different branch or remote will not update it.",
+    steps:[["Check your branch.","git branch --show-current"],["Check the commit exists here.","git log --oneline -3"],["Push that branch.","git push origin {branch}"]] },
+  { keys:["undo everything","lost","deleted","gone","disappeared","reflog","panic","ruined"], title:"Breathe — your commits are almost certainly still there",
+    why:"Git keeps a private diary called the reflog for about 90 days. Reset, rebase and deleted branches all leave entries.",
+    steps:[["Open the diary.","git reflog"],["Create a branch at the good moment.","git branch rescue HEAD@{2}"],["Inspect it.","git switch rescue"]],
+    warn:"Uncommitted edits that were never staged are the one thing Git cannot recover. Check your editor's local history." },
+  { keys:["index.lock","unable to create","file exists"], title:"A leftover lock file is blocking Git",
+    why:"Git writes .git/index.lock during operations. If one crashed, the file stays and blocks everything else.",
+    steps:[["Close other terminals, GUIs and editors first."],["macOS / Linux:","rm .git/index.lock"],["Windows:","del .git\\index.lock"],["Check.","git status"]],
+    warn:"Only delete it when no Git command is running." },
+  { keys:["pre-commit","husky","hook","lint","eslint","prettier","checks were not successful","failing"], title:"Automatic checks blocked you",
+    why:"The project runs formatting, linting or tests before commits and in CI. The useful error is above the word 'hook' or inside the job log.",
+    steps:[["Run the checks yourself.","npm run lint"],["And the tests.","npm test"],["Fix what they list, then commit again.",'git add {file}\ngit commit -m "Fix lint errors"']],
+    warn:"Do not use --no-verify to skip them — CI runs the same checks and the PR will fail anyway." },
+  { keys:["rejected","fetch first","non-fast-forward","failed to push"], title:"The remote moved again — or you pulled a different branch",
+    why:"If a pull didn't fix it, you probably pulled one branch and pushed another. They must match exactly.",
+    steps:[["Check your branch.","git branch --show-current"],["Pull that same branch.","git pull origin {branch}"],["Push it.","git push origin {branch}"]] },
+  { keys:["force push","force-with-lease","--force","force","squash","too many commits"], title:"You rewrote commits already on the server",
+    why:"After amend, reset, rebase or squash your history differs from the remote. On your own PR branch a careful force-push is correct.",
+    steps:[["Confirm the branch is yours alone.","git branch --show-current"],["Push with the safety belt.","git push --force-with-lease origin {branch}"]],
+    warn:"--force-with-lease refuses if someone else pushed meanwhile. Never force-push main." }
 ];
 
-/* Checklist. "must" steps block a PR; the others are strongly recommended.
-   "why" is shown in the review report. "fix" links to a problem id. */
-const checklist = [
-  {
-    title: "Get ready", subtitle: "fork → clone → connect", icon: "🍴", color: "#FFB020",
-    items: [
-      { text: "Fork the project on GitHub (Fork button, top right).", must: true, fix: "permission-denied",
-        why: "Without your own copy you have nowhere to push — you can't write to someone else's repo." },
-      { text: "Clone YOUR fork, not the original.", must: true, fix: "permission-denied",
-        command: "git clone https://github.com/YOUR-NAME/REPO.git\ncd REPO",
-        why: "Cloning the original leaves origin pointing at a repo you can't push to, which causes a 403 later." },
-      { text: "Add the original repo as upstream.", fix: "sync-fork",
-        command: "git remote add upstream https://github.com/ORIGINAL-OWNER/REPO.git",
-        why: "Without upstream you can't pull the original's newest commits, so your branch drifts out of date." },
-      { text: "Check the wiring: origin = your fork, upstream = original.", fix: "remote-exists",
-        command: "git remote -v",
-        why: "Ten seconds of checking prevents pushing your work to the wrong place." },
-      { text: "Set your name and email (use an email listed on your GitHub account).", must: true,
-        command: 'git config --global user.name "Your Name"\ngit config --global user.email "you@example.com"',
-        why: "Commits with an unrecognised email don't link to your profile or count as contributions." }
-    ]
-  },
-  {
-    title: "Make the change", subtitle: "fresh branch, small edits", icon: "🌿", color: "#3DDC84",
-    items: [
-      { text: "Update main before you start.", must: true, fix: "out-of-date",
-        command: "git switch main\ngit pull upstream main",
-        why: "Branching from stale main is the number one cause of conflicts and stray commits in a PR." },
-      { text: "Create a branch with a clear name.", must: true, fix: "wrong-branch",
-        command: "git switch -c fix/empty-input",
-        why: "Commits made on main can't become a clean pull request." },
-      { text: "Read CONTRIBUTING.md and the whole issue thread.",
-        why: "Projects close PRs that skip their setup, style or commit-message rules." },
-      { text: "Keep it small: one issue, one pull request. Run the tests.", must: true,
-        why: "A PR that breaks tests or mixes unrelated changes gets sent back for rework." },
-      { text: "Commit with a clear message.", must: true,
-        command: 'git add path/to/file\ngit commit -m "fix: validate empty input (#123)"',
-        why: "Nothing can be pushed until it exists as a commit." }
-    ]
-  },
-  {
-    title: "Open the pull request", subtitle: "push, describe, double-check", icon: "📬", color: "#4C9AFF",
-    items: [
-      { text: "Push your branch to your fork.", must: true, fix: "push-rejected",
-        command: "git push -u origin fix/empty-input",
-        why: "GitHub can only see commits that have been pushed." },
-      { text: "Click 'Compare & pull request'. Base = original/main.", must: true,
-        why: "The wrong base fills your PR with other people's commits and an unreviewable diff." },
-      { text: "Write what changed and why. Add 'Fixes #123' to link the issue.",
-        why: "Reviewers can't approve what they don't understand, and 'Fixes #123' closes the issue automatically." },
-      { text: "Scan the Files changed tab for stray files.", must: true, fix: "wrong-files",
-        why: "node_modules, .env and editor junk are the most common beginner PR mistake." },
-      { text: "Tick 'Allow edits by maintainers'.",
-        why: "Maintainers can push small fixes to your branch instead of asking you for another round." }
-    ]
-  },
-  {
-    title: "After the review", subtitle: "respond, update, be kind", icon: "💬", color: "#A78BFA",
-    items: [
-      { text: "Reply to every comment, even just 'Done ✅'.", fix: "update-pr",
-        why: "Silence looks like abandonment; a one-line reply keeps the review moving." },
-      { text: "Push fixes to the same branch — the PR updates itself.", must: true, fix: "update-pr",
-        command: 'git add .\ngit commit -m "Address review feedback"\ngit push',
-        why: "Feedback isn't addressed until a new commit lands on the branch the PR watches." },
-      { text: "Resolve conflicts if GitHub shows them.", must: true, fix: "pr-conflict",
-        why: "GitHub cannot merge a conflicted PR, no matter how good the code is." },
-      { text: "Click 'Re-request review' when you are ready.",
-        why: "A push alone doesn't notify the reviewer that you're done." },
-      { text: "Wait kindly. One polite ping after about a week is fine.",
-        why: "Maintainers are volunteers; a single friendly nudge is the accepted norm." }
-    ]
-  }
+/* The 20 checklist steps. test(f) returns pass / fail / ask + a note.
+   "ask" is honest: the pasted output genuinely cannot prove it. */
+const PHASES = [
+  { title:"Get ready", sub:"fork → clone → connect", icon:"🍴", color:"#FFB020" },
+  { title:"Make the change", sub:"fresh branch, small edits", icon:"🌿", color:"#3DDC84" },
+  { title:"Open the pull request", sub:"push, describe, double-check", icon:"📬", color:"#4C9AFF" },
+  { title:"After the review", sub:"respond, update, be kind", icon:"💬", color:"#A78BFA" }
+];
+const pass = note => ({ s:"pass", note });
+const fail = note => ({ s:"fail", note });
+const ask  = note => ({ s:"ask",  note });
+const owner = slug => (slug || "").split("/")[0];
+
+const CHECKS = [
+  { p:0, text:"Fork the project on GitHub.", must:true, fix:"permission-denied",
+    why:"Without your own copy you have nowhere to push — you cannot write to someone else's repo.",
+    test:f => !f.upstream ? ask("No upstream remote, so I can't compare owners.")
+      : owner(f.origin) !== owner(f.upstream) ? pass("origin "+f.origin+" · upstream "+f.upstream)
+      : fail("origin and upstream have the same owner — you cloned the original, not a fork.") },
+  { p:0, text:"Clone YOUR fork, not the original.", must:true, fix:"permission-denied",
+    cmd:"git clone https://github.com/{repo}.git",
+    why:"Cloning the original leaves origin pointing somewhere you cannot push, causing a 403 later.",
+    test:f => f.origin ? pass("origin → "+f.origin) : fail("No origin remote in your output.") },
+  { p:0, text:"Add the original repo as upstream.", fix:"sync-fork",
+    cmd:"git remote add upstream https://github.com/{upstream}.git",
+    why:"Without upstream you cannot pull the original's newest commits, so your branch drifts out of date.",
+    test:f => f.upstream ? pass("upstream → "+f.upstream) : fail("No remote named 'upstream'.") },
+  { p:0, text:"Check the wiring: origin = fork, upstream = original.", fix:"sync-fork",
+    cmd:"git remote -v",
+    why:"Ten seconds of checking prevents pushing your work to the wrong place.",
+    test:f => f.origin && f.upstream ? pass("Both remotes present and distinct.") : ask("Add the missing remote, then re-check.") },
+  { p:0, text:"Set your name and email (an email on your GitHub account).", must:true,
+    cmd:'git config --global user.email "you@example.com"',
+    why:"Commits with an unrecognised email do not link to your profile or count as contributions.",
+    test:f => f.email ? pass("user.email = "+f.email) : ask("git config user.email printed nothing — set it, then re-check.") },
+
+  { p:1, text:"Update main before you start.", must:true, fix:"out-of-date",
+    cmd:"git switch main\ngit pull upstream main",
+    why:"Branching from stale main is the number one cause of conflicts and stray commits in a PR.",
+    test:f => f.behind > 0 ? fail("Your branch is behind its remote by "+f.behind+" commit(s).")
+      : ask("Output can't show what main looked like when you started. Confirm you pulled first.") },
+  { p:1, text:"Create a branch with a clear name.", must:true, fix:"wrong-branch",
+    cmd:"git switch -c {branch}",
+    why:"Commits made on main cannot become a clean pull request.",
+    test:f => f.detached ? fail("HEAD is detached — you are not on any branch.")
+      : !f.branch ? ask("Could not read your branch name.")
+      : (f.branch === "main" || f.branch === "master") ? fail("You are on '"+f.branch+"'. Create a feature branch.")
+      : pass("On branch '"+f.branch+"'.") },
+  { p:1, text:"Read CONTRIBUTING.md and the whole issue thread.",
+    why:"Projects close PRs that skip their setup, style or commit-message rules.",
+    test:() => ask("Only you can confirm you read it.") },
+  { p:1, text:"Keep it small: one issue, one PR. Run the tests.", must:true, fix:"ci-failing",
+    why:"A PR that breaks tests or mixes unrelated changes gets sent back for rework.",
+    test:f => f.stray.length ? fail(f.stray.length+" unwanted file(s) in your working tree — clean them up.")
+      : ask("Run the project's tests and confirm they pass.") },
+  { p:1, text:"Commit with a clear message.", must:true, fix:"squash",
+    cmd:'git add {file}\ngit commit -m "fix: validate empty input (#123)"',
+    why:"Nothing can be pushed until it exists as a commit.",
+    test:f => f.commits === 0 ? fail("No commits found in your log.")
+      : (f.lastMsg.length < 12 || /^(wip|fix|update|changes|test|asdf)$/i.test(f.lastMsg.trim()))
+        ? fail('Last message is vague: "'+f.lastMsg+'". Say what and why.')
+        : pass('Last message: "'+f.lastMsg+'"') },
+
+  { p:2, text:"Push your branch to your fork.", must:true, fix:"push-rejected",
+    cmd:"git push -u origin {branch}",
+    why:"GitHub can only see commits that have been pushed.",
+    test:f => f.ahead > 0 ? fail("You are ahead of origin by "+f.ahead+" commit(s) — not pushed.")
+      : f.tracking ? pass("Branch tracks origin and is up to date.")
+      : fail("Your branch has no origin/ counterpart — it has never been pushed.") },
+  { p:2, text:"Open the PR with base = original/main.", must:true,
+    why:"The wrong base fills your PR with other people's commits and an unreviewable diff.",
+    test:() => ask("Check the PR page: base must be the original repo's main.") },
+  { p:2, text:"Describe what and why. Add 'Fixes #123'.",
+    why:"Reviewers cannot approve what they do not understand, and 'Fixes #123' closes the issue automatically.",
+    test:() => ask("Only you can confirm the description.") },
+  { p:2, text:"Scan Files changed for stray files.", must:true, fix:"wrong-files",
+    why:"node_modules, .env and editor junk are the most common beginner PR mistake.",
+    test:f => f.stray.length ? fail("Found: "+f.stray.slice(0,3).join(", "))
+      : f.parsed ? pass("No junk, secrets or generated folders in your status output.")
+      : ask("Paste the status section so I can look.") },
+  { p:2, text:"Tick 'Allow edits by maintainers'.",
+    why:"Maintainers can push small fixes to your branch instead of asking for another round.",
+    test:() => ask("Only you can confirm this on GitHub.") },
+
+  { p:3, text:"Reply to every comment, even just 'Done ✅'.", fix:"update-pr",
+    why:"Silence looks like abandonment; a one-line reply keeps the review moving.",
+    test:() => ask("Only you can confirm this.") },
+  { p:3, text:"Push fixes to the same branch.", must:true, fix:"update-pr",
+    cmd:'git add {file}\ngit commit -m "Address review feedback"\ngit push',
+    why:"Feedback is not addressed until a new commit lands on the branch the PR watches.",
+    test:f => f.ahead > 0 ? fail(f.ahead+" local commit(s) still not pushed.")
+      : f.tracking ? pass("Everything is pushed to origin.") : ask("Push status unknown.") },
+  { p:3, text:"Resolve conflicts if GitHub shows them.", must:true, fix:"pr-conflict",
+    why:"GitHub cannot merge a conflicted PR, however good the code.",
+    test:f => f.conflicts.length ? fail("Unmerged files: "+f.conflicts.slice(0,3).join(", "))
+      : f.parsed ? pass("No unmerged files reported.") : ask("Paste the conflicts section to verify.") },
+  { p:3, text:"Click 'Re-request review' when ready.",
+    why:"A push alone does not notify the reviewer that you are done.",
+    test:() => ask("Only you can confirm this.") },
+  { p:3, text:"Wait kindly. One polite ping after a week.",
+    why:"Maintainers are volunteers; a single friendly nudge is the accepted norm.",
+    test:() => ask("Only you can confirm this.") }
 ];
 
-const cheatSheet = [
-  { title: "Look around", icon: "🔍", rows: [
-    ["git status", "What changed, what is staged, which branch. Run it constantly."],
-    ["git log --oneline -10", "The last 10 commits, one line each."],
-    ["git diff", "Your unstaged changes, line by line."],
-    ["git diff --staged", "What will go into the next commit."],
-    ["git remote -v", "Which servers this repo talks to."]
-  ]},
-  { title: "Save your work", icon: "💾", rows: [
-    ["git add .", "Stage everything that changed (check status first)."],
-    ['git commit -m "message"', "Save a snapshot with a message."],
-    ["git push", "Send your commits to GitHub."],
-    ["git pull", "Fetch and merge the remote's new commits."],
-    ["git restore --staged FILE", "Unstage a file, keep the edits."]
-  ]},
-  { title: "Branches", icon: "🌿", rows: [
-    ["git switch main", "Move to an existing branch."],
-    ["git switch -c NEW-BRANCH", "Create a branch and move to it."],
-    ["git fetch upstream", "Download the original repo's newest commits."],
-    ["git merge upstream/main", "Bring those commits into your branch."],
-    ["git stash", "Pocket your edits. Bring them back with git stash pop."]
-  ]},
-  { title: "Fix mistakes", icon: "⏪", rows: [
-    ["git restore FILE", "Throw away unstaged edits in one file (careful!)."],
-    ["git reset --soft HEAD~1", "Undo the last commit, keep the changes staged."],
-    ["git revert HEAD", "Safely undo a pushed commit by adding its opposite."],
-    ['git commit --amend -m "new message"', "Rewrite the last commit message."],
-    ["git reflog", "The diary of everywhere your branch has been. Your safety net."]
-  ]}
+const CHEATS = [
+  { title:"Look around", icon:"🔍", rows:[
+    ["git status","What changed, what is staged, which branch. Run it constantly."],
+    ["git log --oneline -10","The last ten commits, one line each."],
+    ["git diff","Your unstaged changes, line by line."],
+    ["git diff --staged","What goes into the next commit."],
+    ["git remote -v","Which servers this repo talks to."]]},
+  { title:"Save your work", icon:"💾", rows:[
+    ["git add {file}","Stage one file."],
+    ['git commit -m "message"',"Save a snapshot with a message."],
+    ["git push origin {branch}","Send your commits to your fork."],
+    ["git pull origin {branch}","Fetch and merge the remote's new commits."],
+    ["git restore --staged {file}","Unstage a file, keep the edits."]]},
+  { title:"Branches & syncing", icon:"🌿", rows:[
+    ["git switch -c {branch}","Create a branch and move to it."],
+    ["git fetch upstream","Download the original repo's newest commits."],
+    ["git merge upstream/main","Bring those commits into your branch."],
+    ["git stash","Pocket edits. Bring them back with git stash pop."],
+    ["git branch backup-{branch}","A free save point before anything risky."]]},
+  { title:"Fix mistakes", icon:"⏪", rows:[
+    ["git reset --soft HEAD~1","Undo the last commit, keep changes staged."],
+    ["git revert HEAD","Safely undo a pushed commit by adding its opposite."],
+    ['git commit --amend -m "new message"',"Rewrite the last commit message."],
+    ["git merge --abort","Cancel a merge and return to before it."],
+    ["git reflog","The diary of everywhere your branch has been."]]}
 ];
 
-/* Shown when the user marks every step of a fix as done. */
-const prTemplate =
-`## What this PR does
-One sentence about the change.
+/* Six read-only commands. The echo markers make the output easy to split. */
+const DIAG = [
+  "echo --- branch", "git branch --show-current",
+  "echo --- status", "git status --short --branch",
+  "echo --- remotes", "git remote -v",
+  "echo --- log", "git log --oneline -5",
+  "echo --- email", "git config user.email",
+  "echo --- conflicts", "git diff --name-only --diff-filter=U"
+].join("\n");
 
-## Why
-Fixes #ISSUE-NUMBER
+const SAMPLE = [
+  "--- branch","fix/empty-input",
+  "--- status","## fix/empty-input"," M src/validate.js","?? node_modules/","?? .DS_Store",
+  "--- remotes","origin  https://github.com/you/cool-project.git (fetch)","origin  https://github.com/you/cool-project.git (push)",
+  "--- log","a1b2c3d fix","9f8e7d6 Update README",
+  "--- email","you@example.com",
+  "--- conflicts"
+].join("\n");
 
-## How I tested
-- ran the project's tests locally
-- checked the behaviour by hand
+const DEFAULTS = { branch:"fix/my-change", repo:"you/project", upstream:"org/project", file:"src/app.js" };
+const JUNK = [/node_modules\//, /\.env$/, /\.DS_Store$/i, /thumbs\.db$/i, /\.log$/, /\.swp$/, /(^|\/)dist\//, /(^|\/)build\//, /__pycache__\//, /\.pem$/, /id_rsa/];
+const DANGER = /reset --hard|push --force|push -f |clean -fd|rm -rf|branch -D|rebase --skip/;
 
-## Notes for the reviewer
-Anything you are unsure about.`;
+/* ---------- 2. HELPERS ---------- */
 
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 
-/* ---------- 2. SMALL HELPERS -------------------------------------- */
-
-function $(id) { return document.getElementById(id); }
-
-// Make text safe to put inside HTML
-function safe(text) {
-  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
-function getCategory(id) { return categories.find(c => c.id === id); }
-function getProblem(id) { return problems.find(p => p.id === id); }
-
-// --- Progress saved in this browser ---
-let saved = { checklist: [], steps: {} };
+let state = { names:{...DEFAULTS}, ticks:[], steps:{}, threads:{}, facts:null };
 try {
-  const stored = localStorage.getItem("gitHelperProgress");
-  if (stored) saved = JSON.parse(stored);
-} catch (e) { /* storage blocked: start fresh */ }
-if (!saved.checklist) saved.checklist = [];
-if (!saved.steps) saved.steps = {};
+  const stored = JSON.parse(localStorage.getItem("gitHelper") || "null");
+  if (stored) state = Object.assign(state, stored);
+} catch (e) { /* private mode: run in memory */ }
+function save() { try { localStorage.setItem("gitHelper", JSON.stringify(state)); } catch (e) {} }
 
-function saveProgress() {
-  try { localStorage.setItem("gitHelperProgress", JSON.stringify(saved)); } catch (e) {}
-}
-
-// --- Popup message ---
 let toastTimer;
-function showToast(message) {
-  const toast = $("toast");
-  toast.textContent = message;
-  toast.classList.add("show");
+function toast(msg, actionLabel, action) {
+  const box = $("toast");
+  box.innerHTML = "<span>" + esc(msg) + "</span>";
+  if (actionLabel) {
+    const b = document.createElement("button");
+    b.textContent = actionLabel;
+    b.onclick = () => { action(); box.classList.remove("show"); };
+    box.appendChild(b);
+  }
+  box.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("show"), 2800);
+  toastTimer = setTimeout(() => box.classList.remove("show"), actionLabel ? 6000 : 2800);
 }
 
-// --- One black command box with a Copy button ---
-function commandBox(command, label, compact) {
-  const needsNames = /[A-Z]{3,}|<.*>/.test(command);
-  return `
-    <div class="command-block${compact ? " compact" : ""}">
-      <div class="command-head">
-        <span class="command-label">${label || "terminal"}</span>
-        <button class="copy-button" type="button">⧉ Copy</button>
-      </div>
-      <code>${safe(command)}</code>
-      ${needsNames ? '<div class="command-hint">Replace the CAPITAL words with your own names.</div>' : ""}
-    </div>`;
+/* Replace {branch} etc. with the user's real names. */
+function fill(text) {
+  return text.replace(/\{(\w+)\}/g, (whole, key) => state.names[key] || DEFAULTS[key] || whole);
 }
-
-// Give every Copy button its behaviour. Using onclick (not addEventListener)
-// means calling this again after adding new HTML never doubles anything up.
-function activateCopyButtons() {
-  document.querySelectorAll(".copy-button, .mini-copy").forEach(button => {
-    button.onclick = function () {
-      const box = button.closest(".command-block") || button.closest(".cheat-row");
-      const text = box.querySelector("code").innerText;
-      copyToClipboard(text).then(ok => {
-        if (!ok) { showToast("Copy failed — please select the text manually."); return; }
-        const original = button.innerHTML;
-        button.classList.add("copied");
-        button.innerHTML = button.classList.contains("mini-copy") ? "✓" : "✓ Copied!";
-        showToast("Command copied to your clipboard ✓");
-        setTimeout(() => { button.classList.remove("copied"); button.innerHTML = original; }, 1600);
-      });
-    };
+/* Same, but keep placeholders visually marked when still unset. */
+function codeHTML(raw) {
+  return esc(raw).replace(/\{(\w+)\}/g, (whole, key) => {
+    const value = state.names[key] || DEFAULTS[key];
+    return value === DEFAULTS[key] ? '<span class="ph">' + esc(value) + "</span>" : esc(value);
   });
 }
 
-function copyToClipboard(text) {
+/* One copy button PER command line, so copying can never run a neighbour. */
+function cmdBox(raw, label) {
+  const rows = raw.split("\n").filter(line => line.trim()).map(line => {
+    const risky = DANGER.test(line);
+    return '<div class="cmd-row' + (risky ? " danger" : "") + '"><code>' + codeHTML(line) + "</code>" +
+      '<button class="copy" type="button" data-cmd="' + esc(line) + '">' + (risky ? "⚠ Copy" : "⧉ Copy") + "</button></div>";
+  }).join("");
+  const hint = /\{\w+\}/.test(raw) ? '<div class="cmd-hint">Purple italics are placeholders — fill in Your names above.</div>' : "";
+  return '<div class="cmd"><div class="cmd-head"><span class="cmd-l">' + esc(label || "terminal") + "</span></div>" + rows + hint + "</div>";
+}
+
+function copyText(text) {
   if (navigator.clipboard && window.isSecureContext) {
     return navigator.clipboard.writeText(text).then(() => true).catch(() => oldCopy(text));
   }
@@ -789,740 +533,595 @@ function copyToClipboard(text) {
 }
 function oldCopy(text) {
   const area = document.createElement("textarea");
-  area.value = text;
-  area.style.position = "fixed";
-  area.style.left = "-9999px";
-  document.body.appendChild(area);
-  area.select();
-  let ok = false;
-  try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
-  area.remove();
-  return ok;
+  area.value = text; area.style.position = "fixed"; area.style.left = "-9999px";
+  document.body.appendChild(area); area.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+  area.remove(); return ok;
 }
 
-// Only one thing should lock the page scroll at a time
-function updateScrollLock() {
-  const locked = $("panel").classList.contains("open") || $("reportModal").classList.contains("open");
-  document.body.classList.toggle("no-scroll", locked);
-}
-
-
-/* ---------- 3. PROBLEM CARDS, SEARCH, FILTERS ---------------------- */
-
-let activeCategory = "all";
-let searchText = "";
-
-function showFilters() {
-  $("filters").innerHTML = categories.map(category => {
-    const count = category.id === "all"
-      ? problems.length
-      : problems.filter(p => p.category === category.id).length;
-    const active = category.id === activeCategory ? " active" : "";
-    return `<button class="filter${active}" data-category="${category.id}" style="color:${category.color}">
-              ${category.icon} ${category.name} <span class="count">${count}</span>
-            </button>`;
-  }).join("");
-
-  document.querySelectorAll(".filter").forEach(button => {
-    button.onclick = function () {
-      activeCategory = button.dataset.category;
-      showFilters();
-      showCards();
-    };
-  });
-}
-
-function stepsDone(problemId) { return (saved.steps[problemId] || []).length; }
-
-function showCards() {
-  const words = searchText.toLowerCase().trim().split(/\s+/).filter(Boolean);
-
-  const matching = problems.filter(problem => {
-    if (activeCategory !== "all" && problem.category !== activeCategory) return false;
-    const haystack = (problem.title + " " + problem.error + " " + problem.why).toLowerCase();
-    return words.every(word => haystack.includes(word));
-  });
-
-  $("cardGrid").innerHTML = matching.map(problem => {
-    const category = getCategory(problem.category);
-    const done = stepsDone(problem.id);
-    let status = "";
-    if (done === problem.steps.length) status = '<span class="card-status solved">✓ Solved</span>';
-    else if (done > 0) status = `<span class="card-status">${done}/${problem.steps.length} done</span>`;
-
-    return `
-      <button class="card" data-id="${problem.id}" style="--accent:${category.color}">
-        <div class="card-top">
-          <span class="card-icon">${category.icon}</span>
-          <span class="card-category">${category.name}</span>
-          <span class="card-time">${problem.time}</span>
-        </div>
-        <h3>${problem.title}</h3>
-        <div class="card-error">${safe(problem.error)}</div>
-        <div class="card-bottom">
-          <span class="card-steps">${problem.steps.length} steps</span>
-          ${status}
-          <span class="card-open">Fix it →</span>
-        </div>
-      </button>`;
-  }).join("");
-
-  document.querySelectorAll(".card").forEach(card => {
-    card.onclick = () => openProblem(card.dataset.id);
-  });
-
-  $("resultCount").innerHTML = `Showing <b>${matching.length}</b> of ${problems.length} fixes`;
-  $("emptyState").hidden = matching.length > 0;
-  $("searchHint").textContent = searchText
-    ? `${matching.length} fix${matching.length === 1 ? "" : "es"} match — see them below ↓`
-    : "";
-}
-
-function useSearch(value) {
-  searchText = value;
-  $("heroSearch").value = value;
-  $("librarySearch").value = value;
-  showCards();
-}
-
-
-/* ---------- 4. SIDE PANEL: steps + "still stuck" helper ------------ */
-
-let openProblemId = null;
-
-function openProblem(id) {
-  const problem = getProblem(id);
-  const category = getCategory(problem.category);
-  openProblemId = id;
-
-  const stepsHTML = problem.steps.map((step, index) => {
-    const isDone = (saved.steps[id] || []).includes(index);
-    return `
-      <li class="step${isDone ? " done" : ""}">
-        <input type="checkbox" class="step-check" data-index="${index}" ${isDone ? "checked" : ""}
-               aria-label="Mark step ${index + 1} as done">
-        <span class="step-number">${isDone ? "✓" : index + 1}</span>
-        <div class="step-content">
-          <h4>${step.title}</h4>
-          ${step.text ? `<p>${step.text}</p>` : ""}
-          ${step.command ? commandBox(step.command) : ""}
-          ${step.example ? `<pre class="example">${safe(step.example)}</pre>` : ""}
-          ${step.warning ? `<div class="warning"><span>⚠️</span><span>${step.warning}</span></div>` : ""}
-        </div>
-      </li>`;
-  }).join("");
-
-  $("panel").style.setProperty("--accent", category.color);
-  $("panel").innerHTML = `
-    <div class="panel-head">
-      <div class="panel-head-top">
-        <span class="panel-category">${category.icon} ${category.name}</span>
-        <button class="close-button" id="closePanel" aria-label="Close">✕</button>
-      </div>
-      <h2>${problem.title}</h2>
-      <div class="panel-error">${safe(problem.error)}</div>
-      <div class="panel-progress">
-        <div class="track"><i id="panelFill"></i></div>
-        <span id="panelCount"></span>
-        <button class="reset-link" id="resetSteps">reset</button>
-      </div>
-    </div>
-    <div class="panel-body">
-      <div class="info-box why"><h4>💡 Why this happens</h4>${problem.why}</div>
-      <ol class="steps">${stepsHTML}</ol>
-      <div class="info-box done"><h4>✅ How you know it worked</h4>${problem.done}</div>
-      <div class="info-box tip"><h4>🛡️ Avoid it next time</h4>${problem.tip}</div>
-
-      <div class="stuck-zone">
-        <h3>🩺 Still stuck? Tell me what you see.</h3>
-        <p>Paste the exact line Git printed, or describe it in your own words. I'll read it and explain what's happening and what to do next.</p>
-        <textarea class="stuck-input" id="stuckInput"
-          placeholder="e.g. it says upstream does not appear to be a git repository"></textarea>
-        <div class="stuck-chips" id="stuckChips"></div>
-        <div class="stuck-actions">
-          <button class="button primary small" id="stuckAsk">Explain what's happening</button>
-          <span class="stuck-key">or press Ctrl + Enter</span>
-          <button class="reset-link" id="stuckClear" hidden>Clear conversation</button>
-        </div>
-        <div class="thread" id="stuckThread" aria-live="polite"></div>
-      </div>
-    </div>`;
-
-  // Quick phrases: clicking one asks the question for you
-  $("stuckChips").innerHTML = problem.chips
-    .map(chip => `<button class="stuck-chip" type="button">${chip}</button>`).join("");
-  document.querySelectorAll(".stuck-chip").forEach(chip => {
-    chip.onclick = function () {
-      $("stuckInput").value = chip.textContent;
-      askForHelp();
-    };
-  });
-
-  $("closePanel").onclick = closePanel;
-  $("stuckAsk").onclick = askForHelp;
-  $("stuckInput").onkeydown = function (event) {
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) askForHelp();
-  };
-  $("stuckClear").onclick = function () {
-    $("stuckThread").innerHTML = "";
-    $("stuckClear").hidden = true;
-    $("stuckInput").value = "";
-    $("stuckInput").focus();
-  };
-  $("resetSteps").onclick = function () {
-    saved.steps[id] = [];
-    saveProgress();
-    openProblem(id);
-    showCards();
-    showToast("Step progress reset for this fix.");
-  };
-
-  document.querySelectorAll(".step-check").forEach(box => {
-    box.onchange = function () {
-      const index = Number(box.dataset.index);
-      let list = saved.steps[id] || [];
-      if (box.checked) { if (!list.includes(index)) list.push(index); }
-      else { list = list.filter(i => i !== index); }
-      saved.steps[id] = list;
-      saveProgress();
-
-      const li = box.closest(".step");
-      li.classList.toggle("done", box.checked);
-      li.querySelector(".step-number").textContent = box.checked ? "✓" : index + 1;
-
-      updatePanelProgress();
-      showCards();
-      if (list.length === problem.steps.length) showToast("All steps done — problem solved 🎉");
-    };
-  });
-
-  activateCopyButtons();
-  updatePanelProgress();
-
-  $("panel").classList.add("open");
-  $("backdrop").classList.add("show");
-  updateScrollLock();
-  $("panel").scrollTop = 0;
-  $("closePanel").focus();
-}
-
-function updatePanelProgress() {
-  const problem = getProblem(openProblemId);
-  if (!problem || !$("panelFill")) return;
-  const done = stepsDone(openProblemId);
-  const percent = (done / problem.steps.length) * 100;
-  $("panelFill").style.width = percent + "%";
-  $("panelFill").classList.toggle("full", percent === 100);
-  $("panelCount").textContent = done + "/" + problem.steps.length + " steps";
-}
-
-function closePanel() {
-  $("panel").classList.remove("open");
-  $("backdrop").classList.remove("show");
-  openProblemId = null;
-  updateScrollLock();
-}
-
-/* --- Reading what the user typed --- */
-
-// Tidy the text so matching is forgiving
-function tidy(text) {
-  return text.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
-}
-
-// Find the answer whose words appear in the user's text.
-// A whole phrase counts more than a single word, so specific answers win.
-function findAnswer(text) {
-  const clean = tidy(text);
-  let best = null;
-  let bestScore = 0;
-  let bestWords = [];
-
-  stuckAnswers.forEach(answer => {
-    let score = 0;
-    const found = [];
-    answer.words.forEach(word => {
-      if (clean.includes(word)) {
-        score += word.includes(" ") ? 3 : 1;
-        found.push(word);
+/* Give every copy button its behaviour. Using onclick means calling this
+   again after new HTML appears never doubles anything up. */
+function wireCopy() {
+  document.querySelectorAll(".copy").forEach(btn => {
+    btn.onclick = () => {
+      const risky = DANGER.test(btn.dataset.cmd);
+      if (risky && !btn.classList.contains("armed")) {
+        btn.classList.add("armed"); btn.textContent = "Sure? Copy";
+        toast("This rewrites history or deletes work. Read the warning, then click again.");
+        setTimeout(() => { if (btn.isConnected) { btn.classList.remove("armed"); btn.textContent = "⚠ Copy"; } }, 4000);
+        return;
       }
-    });
-    if (score > bestScore) { best = answer; bestScore = score; bestWords = found; }
+      copyText(fill(btn.dataset.cmd)).then(ok => {
+        if (!ok) return toast("Copy failed — please select the text manually.");
+        btn.classList.add("ok"); btn.classList.remove("armed"); btn.textContent = "✓ Copied";
+        toast("Copied to your clipboard ✓");
+        setTimeout(() => { if (btn.isConnected) { btn.classList.remove("ok"); btn.textContent = risky ? "⚠ Copy" : "⧉ Copy"; } }, 1600);
+      });
+    };
+  });
+}
+
+function lockScroll() {
+  const locked = $("drawer").classList.contains("open") || $("reportModal").classList.contains("open");
+  document.body.classList.toggle("locked", locked);
+}
+
+/* ---------- 3. FIXES: cards, search, side panel ---------- */
+
+let category = "all", query = "", sortBy = "default", openId = null;
+const getProblem = id => PROBLEMS.find(p => p.id === id);
+const getCat = id => CATS.find(c => c.id === id);
+
+function renderFilters() {
+  $("filters").innerHTML = CATS.map(c => {
+    const n = c.id === "all" ? PROBLEMS.length : PROBLEMS.filter(p => p.cat === c.id).length;
+    return '<button class="filter' + (c.id === category ? " active" : "") + '" data-cat="' + c.id + '" style="color:' + c.color + '">' +
+      c.icon + " " + c.name + ' <span class="n">' + n + "</span></button>";
+  }).join("");
+  document.querySelectorAll(".filter").forEach(b => b.onclick = () => { category = b.dataset.cat; renderFilters(); renderCards(); });
+}
+
+function renderCards() {
+  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  let list = PROBLEMS.filter(p => {
+    if (category !== "all" && p.cat !== category) return false;
+    const hay = (p.title + " " + p.err + " " + p.why).toLowerCase();
+    return words.every(w => hay.includes(w));
+  });
+  if (sortBy === "az") list = list.slice().sort((a, b) => a.title.localeCompare(b.title));
+  if (sortBy === "quick") list = list.slice().sort((a, b) => parseInt(a.time) - parseInt(b.time));
+
+  $("cardGrid").innerHTML = list.map(p => {
+    const c = getCat(p.cat), done = (state.steps[p.id] || []).length;
+    const status = done === p.steps.length ? '<span class="card-s done">✓ solved</span>'
+      : done ? '<span class="card-s part">' + done + "/" + p.steps.length + "</span>" : "";
+    return '<button class="card" data-id="' + p.id + '" style="--accent:' + c.color + '">' +
+      '<div class="card-top"><span class="card-i">' + c.icon + '</span><span class="card-c">' + c.name + '</span><span class="card-t">' + p.time + "</span></div>" +
+      "<h3>" + esc(p.title) + '</h3><div class="card-e">' + esc(p.err) + "</div>" +
+      '<div class="card-b"><span class="card-s">' + p.steps.length + " steps</span>" + status + '<span class="card-o">Fix it →</span></div></button>';
+  }).join("");
+  document.querySelectorAll(".card").forEach(c => c.onclick = () => openFix(c.dataset.id));
+  $("resultCount").innerHTML = "Showing <b>" + list.length + "</b> of " + PROBLEMS.length + " fixes";
+  $("emptyState").hidden = list.length > 0;
+}
+
+function openFix(id) {
+  const p = getProblem(id), c = getCat(p.cat);
+  openId = id;
+  const steps = p.steps.map((s, i) => {
+    const done = (state.steps[id] || []).includes(i);
+    return '<li class="step' + (done ? " done" : "") + '">' +
+      '<input type="checkbox" data-i="' + i + '"' + (done ? " checked" : "") + ' aria-label="Mark step ' + (i + 1) + ' done">' +
+      '<span class="num">' + (done ? "✓" : i + 1) + '</span><div class="s-body"><h4>' + esc(s.title) + "</h4>" +
+      (s.text ? "<p>" + esc(s.text) + "</p>" : "") + (s.cmd ? cmdBox(s.cmd) : "") +
+      (s.example ? '<pre class="example">' + esc(s.example) + "</pre>" : "") +
+      (s.warn ? '<div class="warn"><span>⚠️</span><span>' + esc(s.warn) + "</span></div>" : "") + "</div></li>";
+  }).join("");
+
+  $("drawer").style.setProperty("--accent", c.color);
+  $("drawer").innerHTML =
+    '<div class="d-head"><div class="d-top"><span class="d-cat">' + c.icon + " " + c.name + "</span>" +
+    '<button class="close" id="closeFix" aria-label="Close">✕</button></div><h2>' + esc(p.title) + "</h2>" +
+    '<div class="d-err">' + esc(p.err) + '</div><div class="d-prog"><div class="track"><i id="fixFill"></i></div>' +
+    '<span id="fixCount"></span><button class="reset" id="resetSteps">reset</button></div></div>' +
+    '<div class="d-body"><div class="info why"><h4>💡 Why this happens</h4>' + esc(p.why) + "</div>" +
+    '<ol class="steps">' + steps + "</ol>" +
+    '<div class="info good"><h4>✅ How you know it worked</h4>' + esc(p.done) + "</div>" +
+    '<div class="info tip"><h4>🛡️ Avoid it next time</h4>' + esc(p.tip) + "</div>" +
+    '<div class="stuck"><h3>🩺 Still stuck? Tell me what you see.</h3>' +
+    "<p>Paste the exact line Git printed, or describe it. This matches your words against known situations — for a real look at your repo, use Check my work above.</p>" +
+    '<textarea id="stuckInput" placeholder="e.g. it says upstream does not appear to be a git repository"></textarea>' +
+    '<div class="chips">' + p.chips.map(t => '<button class="chipbtn" type="button">' + esc(t) + "</button>").join("") + "</div>" +
+    '<div class="stuck-btns"><button class="btn primary small" id="askBtn">Explain what\'s happening</button>' +
+    '<span class="key">Ctrl + Enter</span><button class="reset" id="clearThread">Clear conversation</button></div>' +
+    '<div class="thread" id="thread" aria-live="polite"></div></div></div>';
+
+  $("closeFix").onclick = closeFix;
+  $("resetSteps").onclick = () => { state.steps[id] = []; save(); openFix(id); renderCards(); toast("Steps reset for this fix."); };
+  $("askBtn").onclick = askStuck;
+  $("clearThread").onclick = () => { state.threads[id] = []; save(); $("thread").innerHTML = ""; };
+  $("stuckInput").onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) askStuck(); };
+  document.querySelectorAll(".chipbtn").forEach(b => b.onclick = () => { $("stuckInput").value = b.textContent; askStuck(); });
+  document.querySelectorAll(".step input").forEach(box => box.onchange = () => {
+    const i = Number(box.dataset.i);
+    let list = state.steps[id] || [];
+    list = box.checked ? list.concat(i) : list.filter(x => x !== i);
+    state.steps[id] = list; save();
+    const li = box.closest(".step");
+    li.classList.toggle("done", box.checked);
+    li.querySelector(".num").textContent = box.checked ? "✓" : i + 1;
+    fixProgress(); renderCards();
+    if (list.length === p.steps.length) toast("All steps done — problem solved 🎉");
+  });
+  (state.threads[id] || []).forEach(t => showAnswer(t.q, t.a, false));
+  wireCopy(); fixProgress();
+  $("drawer").classList.add("open"); $("scrim").classList.add("show"); lockScroll();
+  $("closeFix").focus();
+}
+
+function fixProgress() {
+  const p = getProblem(openId);
+  if (!p || !$("fixFill")) return;
+  const done = (state.steps[p.id] || []).length, pct = done / p.steps.length * 100;
+  $("fixFill").style.width = pct + "%";
+  $("fixFill").classList.toggle("full", pct === 100);
+  $("fixCount").textContent = done + "/" + p.steps.length + " steps";
+}
+function closeFix() {
+  $("drawer").classList.remove("open"); $("scrim").classList.remove("show");
+  openId = null; lockScroll();
+}
+
+/* Match the user's words to an answer. Longer phrases score higher. */
+function askStuck() {
+  const text = $("stuckInput").value.trim();
+  if (!text) { toast("Type or paste what you're seeing first."); return $("stuckInput").focus(); }
+  const clean = text.toLowerCase().replace(/[’‘]/g, "'");
+  let best = -1, bestScore = 0;
+  ANSWERS.forEach((a, i) => {
+    let score = 0;
+    a.keys.forEach(k => { if (clean.includes(k)) score += k.includes(" ") ? 3 : 1; });
+    if (score > bestScore) { best = i; bestScore = score; }
+  });
+  showAnswer(text, best, true);
+  $("stuckInput").value = "";
+}
+
+function showAnswer(question, answerIndex, remember) {
+  const p = getProblem(openId);
+  const a = answerIndex >= 0 ? ANSWERS[answerIndex] : {
+    title:"I don't recognise that wording — let's find out together",
+    why:"I couldn't match your words to a known situation. Collect the three facts that explain almost every Git problem, then paste them here — or run Check my work above for a real answer.",
+    steps:[["Which branch, which files, is a merge paused?","git status"],["What are your recent commits?","git log --oneline -5"],["Which servers do you talk to?","git remote -v"]],
+    warn:"Copy the exact error line rather than paraphrasing — the wording is what identifies the problem.",
+    fallback:true
+  };
+  if (remember) {
+    state.threads[p.id] = (state.threads[p.id] || []).concat({ q:question, a:answerIndex });
+    save();
+  }
+  const steps = a.steps.map((s, i) =>
+    '<li><span class="n">' + (i + 1) + "</span><div><p>" + esc(s[0]) + "</p>" + (s[1] ? cmdBox(s[1]) : "") + "</div></li>").join("");
+  const item = document.createElement("div");
+  item.innerHTML = '<div class="said"><small>You said</small><p>' + esc(question) + "</p></div>" +
+    '<div class="answer' + (a.fallback ? " fallback" : "") + '"><div class="a-head"><span>' + (a.fallback ? "🧭" : "🩺") + "</span>" +
+    "<div><h4>" + esc(a.title) + '</h4><p class="a-ctx">while working on: ' + esc(p.title) + "</p></div></div>" +
+    '<p class="happening">' + esc(a.why) + '</p><ol class="a-steps">' + steps + "</ol>" +
+    (a.warn ? '<div class="warn"><span>⚠️</span><span>' + esc(a.warn) + "</span></div>" : "") +
+    '<div class="fb"><span class="fb-l">Did that sort it?</span><button class="btn green small" data-yes>✅ That fixed it</button>' +
+    '<button class="btn ghost small" data-no>🔁 Still stuck</button></div></div>';
+  $("thread").appendChild(item);
+  wireCopy();
+  const fb = item.querySelector(".fb");
+  fb.querySelector("[data-yes]").onclick = () => {
+    fb.innerHTML = '<span class="fb-l">🎉 Another Git mystery solved.</span><button class="btn green small" data-all>Mark all steps done</button>';
+    fb.querySelector("[data-all]").onclick = () => {
+      state.steps[p.id] = p.steps.map((s, i) => i); save(); openFix(p.id); renderCards(); toast("Marked as solved ✓");
+    };
+  };
+  fb.querySelector("[data-no]").onclick = () => {
+    fb.innerHTML = '<span class="fb-l">Okay — one level deeper.</span>';
+    showAnswer("Still stuck after trying that.", -1, true);
+  };
+  item.scrollIntoView({ block:"nearest" });
+}
+
+/* ---------- 4. CHECK: read the pasted Git output ---------- */
+
+/* Split the paste into sections using the "--- name" markers. */
+function readSections(text) {
+  const out = {}; let key = "";
+  text.split("\n").forEach(line => {
+    const clean = line.replace(/"/g, "").trim();
+    const marker = clean.match(/^-{2,}\s*(\w+)/);
+    if (marker) { key = marker[1].toLowerCase(); out[key] = []; }
+    else if (key && clean && !/^(fatal|warning):/i.test(clean)) out[key].push(clean);
+  });
+  return out;
+}
+
+function readRepo(text) {
+  const s = readSections(text);
+  const f = { parsed:false, sample:false, branch:"", detached:false, ahead:0, behind:0,
+              tracking:false, origin:"", upstream:"", email:"", commits:0, lastMsg:"",
+              conflicts:[], changed:[], stray:[] };
+
+  f.branch = (s.branch || [])[0] || "";
+  if (/no branch|detached/i.test(f.branch)) { f.detached = true; f.branch = ""; }
+
+  (s.status || []).forEach(line => {
+    if (line.startsWith("##")) {
+      f.parsed = true;
+      f.tracking = line.includes("...");
+      const ahead = line.match(/ahead (\d+)/), behind = line.match(/behind (\d+)/);
+      if (ahead) f.ahead = Number(ahead[1]);
+      if (behind) f.behind = Number(behind[1]);
+      if (!f.branch) f.branch = line.slice(3).split(/[.\s]/)[0];
+      return;
+    }
+    const code = line.slice(0, 2), path = line.slice(3).trim();
+    if (!path) return;
+    if (/^(UU|AA|DD|AU|UA|DU|UD)/.test(code)) f.conflicts.push(path);
+    else f.changed.push(path);
+    if (JUNK.some(r => r.test(path))) f.stray.push(path);
   });
 
-  return best ? { answer: best, matched: bestWords } : null;
+  (s.remotes || []).forEach(line => {
+    if (!line.includes("(fetch)")) return;
+    const parts = line.split(/\s+/);
+    const slug = parts[1].replace(/\.git$/, "").split(/[/:]/).slice(-2).join("/");
+    if (parts[0] === "origin") f.origin = slug;
+    if (parts[0] === "upstream") f.upstream = slug;
+  });
+
+  const log = (s.log || []).filter(l => /^[0-9a-f]{7,40}\s/.test(l));
+  f.commits = log.length;
+  f.lastMsg = log[0] ? log[0].replace(/^[0-9a-f]+\s+/, "") : "";
+  f.email = (s.email || [])[0] || "";
+  (s.conflicts || []).forEach(path => { if (!f.conflicts.includes(path)) f.conflicts.push(path); });
+
+  /* Fallback: plain "git status" pasted without the markers. */
+  if (!f.parsed) {
+    const on = text.match(/On branch (\S+)/);
+    if (on) { f.branch = on[1]; f.parsed = true; }
+    const ahead = text.match(/ahead of '[^']+' by (\d+)/);
+    if (ahead) f.ahead = Number(ahead[1]);
+    if (/nothing to commit, working tree clean/i.test(text)) f.changed = [];
+  }
+  return f;
 }
 
-// When nothing matches, we still help: gather facts and point somewhere useful.
-function fallbackAnswer(problem) {
-  const related = problems.filter(p => p.category === problem.category && p.id !== problem.id).slice(0, 3);
-  return {
-    title: "I don't recognise that wording yet — let's find out together",
-    happening: "I couldn't match your description to a known situation, so let's collect the three facts that explain almost every Git problem: where you are, what you've done, and which servers you're talking to. Paste the output back here and I'll read it.",
-    fallback: true,
-    steps: [
-      { text: "Which branch, which files, is a merge paused?", command: "git status" },
-      { text: "What are your most recent commits?", command: "git log --oneline -5" },
-      { text: "Which repositories do origin and upstream point at?", command: "git remote -v" }
-    ],
-    warning: "Copy the exact error line rather than paraphrasing it — the wording is what identifies the problem. And remember: commits are recoverable with git reflog.",
-    related: related
-  };
-}
-
-function askForHelp() {
-  const input = $("stuckInput");
-  const text = input.value.trim();
-  if (!text) {
-    showToast("Type or paste what you're seeing first.");
-    input.focus();
+function runCheck(text, isSample) {
+  const f = readRepo(text);
+  f.sample = !!isSample;
+  if (!f.parsed && !f.origin && !f.branch) {
+    toast("That doesn't look like Git output. Copy the whole block above and paste everything it prints.");
     return;
   }
-  const problem = getProblem(openProblemId);
-  const result = findAnswer(text);
-  const answer = result ? result.answer : fallbackAnswer(problem);
-  const matched = result ? result.matched : [];
-
-  appendAnswer(text, answer, matched, problem);
-  input.value = "";
-  $("stuckClear").hidden = false;
+  state.facts = f;
+  if (f.branch) state.names.branch = f.branch;
+  if (f.origin) state.names.repo = f.origin;
+  if (f.upstream) state.names.upstream = f.upstream;
+  if (f.changed[0]) state.names.file = f.changed[0];
+  else if (f.stray[0]) state.names.file = f.stray[0];
+  save();
+  renderNames(); renderResults(); renderChecklist(); renderCheats();
+  if (openId) openFix(openId);
+  $("results").scrollIntoView({ behavior:"smooth", block:"start" });
+  const r = score();
+  toast(r.fail ? r.fail + " step(s) genuinely not done — see the plan." : "Check complete ✓");
 }
 
-function appendAnswer(userText, answer, matched, problem) {
-  const stepsHTML = answer.steps.map((step, i) => `
-    <li>
-      <span class="num">${i + 1}</span>
-      <div>
-        <p>${step.text}</p>
-        ${step.command ? commandBox(step.command, "terminal", true) : ""}
-      </div>
-    </li>`).join("");
-
-  const relatedHTML = answer.related && answer.related.length
-    ? `<div class="related-row">${answer.related.map(p =>
-        `<button class="related-button" type="button" data-open="${p.id}">📂 ${p.title}</button>`).join("")}</div>`
-    : "";
-
-  const item = document.createElement("div");
-  item.className = "thread-item";
-  item.innerHTML = `
-    <div class="you-said">
-      <span class="you-tag">You said</span>
-      <p>${safe(userText)}</p>
-    </div>
-    <div class="answer${answer.fallback ? " fallback" : ""}">
-      <div class="answer-head">
-        <span class="answer-icon">${answer.fallback ? "🧭" : "🩺"}</span>
-        <div>
-          <h4>${answer.title}</h4>
-          <p class="answer-context">while working on: ${problem.title}</p>
-        </div>
-      </div>
-      ${matched.length ? `<p class="clues">Clues I used from your words: ${matched.map(w => `<code>${safe(w)}</code>`).join("")}</p>` : ""}
-      <p class="happening">${answer.happening}</p>
-      <ol class="answer-steps">${stepsHTML}</ol>
-      ${answer.warning ? `<div class="warning"><span>⚠️</span><span>${answer.warning}</span></div>` : ""}
-      ${relatedHTML}
-      <div class="feedback">
-        <span class="feedback-label">Did that sort it?</span>
-        <button class="button green small" type="button" data-yes>✅ That fixed it</button>
-        <button class="button ghost small" type="button" data-no>🔁 Still stuck</button>
-      </div>
-    </div>`;
-
-  $("stuckThread").appendChild(item);
-  activateCopyButtons();
-
-  item.querySelectorAll("[data-open]").forEach(button => {
-    button.onclick = () => openProblem(button.dataset.open);
-  });
-
-  const feedback = item.querySelector(".feedback");
-
-  feedback.querySelector("[data-yes]").onclick = function () {
-    const problemNow = getProblem(openProblemId);
-    const allDone = stepsDone(problemNow.id) === problemNow.steps.length;
-    feedback.innerHTML = `
-      <div class="feedback-success">
-        <span>🎉 Great — that's another Git mystery solved.</span>
-        ${allDone ? "" : '<button class="button green small" type="button" data-mark>Mark all steps done</button>'}
-      </div>`;
-    const mark = feedback.querySelector("[data-mark]");
-    if (mark) {
-      mark.onclick = function () {
-        saved.steps[problemNow.id] = problemNow.steps.map((s, i) => i);
-        saveProgress();
-        openProblem(problemNow.id);
-        showCards();
-        showToast("Marked as solved ✓");
-      };
-    }
-    showToast("Nice work. Keep going 🌱");
+/* Run every checklist test against the facts. */
+function score() {
+  const f = state.facts;
+  const rows = CHECKS.map((item, i) => ({
+    i, item,
+    res: f ? item.test(f) : ask("No check yet."),
+    ticked: state.ticks.includes(i)
+  }));
+  return {
+    rows,
+    pass: rows.filter(r => r.res.s === "pass").length,
+    fail: rows.filter(r => r.res.s === "fail").length,
+    ask: rows.filter(r => r.res.s === "ask").length,
+    conflicts: rows.filter(r => r.ticked && r.res.s === "fail").length
   };
-
-  feedback.querySelector("[data-no]").onclick = function () {
-    feedback.innerHTML = '<span class="feedback-label">Okay — let\'s dig one level deeper below.</span>';
-    const problemNow = getProblem(openProblemId);
-    appendAnswer("Still stuck after trying that.", fallbackAnswer(problemNow), [], problemNow);
-  };
-
-  item.scrollIntoView({ block: "nearest" });
 }
 
+function renderResults() {
+  const f = state.facts;
+  $("results").hidden = !f;
+  if (!f) return;
+  const r = score(), pct = Math.round(r.pass / CHECKS.length * 100);
+  $("scoreFill").style.strokeDashoffset = 326.7 - 326.7 * pct / 100;
+  $("scoreFill").style.stroke = pct >= 80 ? "#3DDC84" : pct >= 45 ? "#FFB020" : "#FF5C2B";
+  $("scorePct").textContent = pct + "%";
+  $("navScoreFill").style.width = pct + "%";
+  $("navScoreText").textContent = pct + "% verified";
+  $("resultsTitle").textContent = f.sample ? "Example repository — this is what a check looks like"
+    : (f.origin ? f.origin + " — checked" : "Your repository — checked");
+  $("resultsSub").textContent = (f.sample ? "Sample data, not your repo. Paste your own output to replace it. " : "") +
+    (r.fail ? r.fail + " step(s) are provably not done. " : "Nothing is provably missing. ") +
+    r.ask + " can only be confirmed by you.";
+  $("tally").innerHTML = '<span class="t-pass">✓ ' + r.pass + ' verified</span><span class="t-fail">✕ ' + r.fail +
+    ' not done</span><span class="t-ask">? ' + r.ask + " needs you</span>" +
+    (r.conflicts ? '<span class="t-fail">⚠ ' + r.conflicts + " ticked but not detected</span>" : "");
 
-/* ---------- 5. CHECKLIST + SUBMIT FOR REVIEW ----------------------- */
+  const fact = (k, v, cls, note, color) =>
+    '<div class="fact" style="--fc:' + color + '"><div class="fact-k">' + k + '</div><div class="fact-v ' + cls + '">' + esc(v) + "</div>" +
+    (note ? '<div class="fact-n">' + esc(note) + "</div>" : "") + "</div>";
+  $("facts").innerHTML = [
+    fact("branch", f.detached ? "detached HEAD" : (f.branch || "unknown"),
+      f.detached ? "bad" : (f.branch && f.branch !== "main" && f.branch !== "master") ? "good" : "warn", "", "#3DDC84"),
+    fact("origin (your fork)", f.origin || "not configured", f.origin ? "" : "bad", "", "#FF5C2B"),
+    fact("upstream (original)", f.upstream || "not configured", f.upstream ? "" : "warn", "Add it to stay in sync.", "#FF3D9A"),
+    fact("recent commits", String(f.commits), f.commits ? "good" : "bad", f.lastMsg ? 'last: "' + f.lastMsg + '"' : "", "#A78BFA"),
+    fact("push state", f.ahead ? f.ahead + " commit(s) not pushed" : f.tracking ? "up to date with origin" : "no origin branch",
+      f.ahead || !f.tracking ? "bad" : "good", "", "#FFB020"),
+    fact("unwanted files", f.stray.length ? f.stray.length + " found" : "none", f.stray.length ? "bad" : "good",
+      f.stray.slice(0, 3).join(", "), f.stray.length ? "#FF4D4D" : "#3DDC84"),
+    fact("conflicts", f.conflicts.length ? f.conflicts.length + " file(s)" : "none", f.conflicts.length ? "bad" : "good",
+      f.conflicts.slice(0, 3).join(", "), "#22D3EE"),
+    fact("identity", f.email || "not set", f.email ? "good" : "warn", "", "#4C9AFF")
+  ].join("");
 
-let reviewActive = false;   // have they submitted at least once?
-let reportOpen = false;
-let focusBeforeReport = null;
+  const order = { fail:0, ask:1, pass:2 };
+  $("checkResults").innerHTML = r.rows.slice().sort((a, b) => order[a.res.s] - order[b.res.s]).map(row => {
+    const color = row.res.s === "pass" ? "#3DDC84" : row.res.s === "fail" ? "#FF4D4D" : "#FFB020";
+    const icon = row.res.s === "pass" ? "✓" : row.res.s === "fail" ? "✕" : "?";
+    return '<div class="cres" style="--st:' + color + '"><span class="cres-i">' + icon + "</span><div><h5>" + esc(row.item.text) +
+      (row.item.must ? ' <span class="must">must do</span>' : "") + "</h5><p>" + esc(row.res.note) + "</p>" +
+      (row.res.s === "fail" ? '<p class="ev">' + esc(row.item.why) + "</p>" : "") + "</div>" +
+      '<div class="cres-side">' + (row.ticked && row.res.s === "fail" ? '<span class="mini">ticked, not detected</span>' : "") +
+      (row.item.fix ? '<button class="mini" data-fix="' + row.item.fix + '">📂 open fix</button>' : "") +
+      '<button class="mini" data-goto="' + row.i + '">↧ in checklist</button></div></div>';
+  }).join("");
+  $("checkResults").querySelectorAll("[data-fix]").forEach(b => b.onclick = () => openFix(b.dataset.fix));
+  $("checkResults").querySelectorAll("[data-goto]").forEach(b => b.onclick = () => goTo(Number(b.dataset.goto)));
+}
 
-function showChecklist() {
-  $("phases").innerHTML = checklist.map((phase, phaseIndex) => {
-    const items = phase.items.map((item, itemIndex) => {
-      const id = phaseIndex + "-" + itemIndex;
-      const isDone = saved.checklist.includes(id);
-      return `
-        <div class="check-item${isDone ? " done" : ""}" id="check-${id}">
-          <label class="check-label">
-            <input type="checkbox" data-id="${id}" ${isDone ? "checked" : ""}>
-            <span class="box">✓</span>
-            <span class="check-text">${item.text}${item.must ? '<span class="must-tag">must do</span>' : ""}</span>
-          </label>
-          ${item.command ? commandBox(item.command, "terminal", true) : ""}
-        </div>`;
+/* ---------- 5. CHECKLIST + SUBMIT REPORT ---------- */
+
+let reviewed = false, reportOpen = false, lastFocus = null;
+
+function renderChecklist() {
+  const f = state.facts;
+  $("phases").innerHTML = PHASES.map((phase, pi) => {
+    const items = CHECKS.map((item, i) => ({ item, i })).filter(x => x.item.p === pi).map(({ item, i }) => {
+      const ticked = state.ticks.includes(i);
+      const v = f ? item.test(f) : null;
+      const badge = v ? '<span class="vb ' + v.s + '">' + (v.s === "pass" ? "✓ verified" : v.s === "fail" ? "✕ not done" : "? needs you") + "</span>" : "";
+      const cls = "item" + (ticked ? " done" : "") + (ticked && v && v.s === "fail" ? " conflict" : "");
+      return '<div class="' + cls + '" id="check-' + i + '"><label><input type="checkbox" data-i="' + i + '"' + (ticked ? " checked" : "") + ">" +
+        '<span class="box">✓</span><span class="itext">' + esc(item.text) + (item.must ? '<span class="must">must do</span>' : "") + badge + "</span></label>" +
+        (v ? '<p class="ev">' + esc(v.note) + "</p>" : "") + (item.cmd ? cmdBox(item.cmd) : "") + "</div>";
     }).join("");
-
-    return `
-      <div class="phase" style="--accent:${phase.color}">
-        <div class="phase-head">
-          <span class="phase-icon">${phase.icon}</span>
-          <div><h3>${phase.title}</h3><p>${phase.subtitle}</p></div>
-          <span class="phase-count" id="phaseCount${phaseIndex}"></span>
-        </div>
-        ${items}
-      </div>`;
+    return '<div class="phase" style="--accent:' + phase.color + '"><div class="phase-head"><span class="phase-i">' + phase.icon + "</span>" +
+      "<div><h3>" + phase.title + "</h3><p>" + phase.sub + '</p></div><span class="phase-n" id="phaseN' + pi + '"></span></div>' + items + "</div>";
   }).join("");
 
-  document.querySelectorAll(".check-item input").forEach(box => {
-    box.onchange = function () {
-      const id = box.dataset.id;
-      if (box.checked) { if (!saved.checklist.includes(id)) saved.checklist.push(id); }
-      else { saved.checklist = saved.checklist.filter(x => x !== id); }
-      saveProgress();
-      box.closest(".check-item").classList.toggle("done", box.checked);
-      box.closest(".check-item").classList.remove("missing");
-      updateChecklistProgress();
-      if (reviewActive) refreshReviewBar();
-      if (reportOpen) renderReport();   // the report stays live while you tick
-    };
+  document.querySelectorAll(".item input").forEach(box => box.onchange = () => {
+    const i = Number(box.dataset.i);
+    state.ticks = box.checked ? state.ticks.concat(i) : state.ticks.filter(x => x !== i);
+    save();
+    box.closest(".item").classList.toggle("done", box.checked);
+    box.closest(".item").classList.remove("missing");
+    updateProgress();
+    if (reviewed) markMissing();
+    if (reportOpen) renderReport();
   });
-
-  activateCopyButtons();
-  updateChecklistProgress();
+  wireCopy(); updateProgress();
+  if (reviewed) markMissing();
 }
 
-// Work out exactly which steps are still unticked
-function findMissingSteps() {
-  const missing = [];
-  checklist.forEach((phase, phaseIndex) => {
-    phase.items.forEach((item, itemIndex) => {
-      const id = phaseIndex + "-" + itemIndex;
-      if (!saved.checklist.includes(id)) {
-        missing.push({ id, phaseIndex, item, phase });
-      }
-    });
-  });
-  return missing;
-}
-
-function updateChecklistProgress() {
-  const total = checklist.reduce((sum, phase) => sum + phase.items.length, 0);
-  const done = saved.checklist.length;
-  const percent = Math.round((done / total) * 100);
-
-  $("progressPercent").textContent = percent + "%";
-  $("progressFill").style.width = percent + "%";
+function updateProgress() {
+  const done = state.ticks.length, pct = Math.round(done / CHECKS.length * 100);
+  $("progressPercent").textContent = pct + "%";
+  $("progressFill").style.width = pct + "%";
   $("progressDone").textContent = done;
-  $("navProgressFill").style.width = percent + "%";
-  $("navProgressText").textContent = done + "/" + total;
-
-  let message = "Fork it. You've got this. 🌱";
-  if (percent >= 25) message = "Nice — your branch is alive. 🌿";
-  if (percent >= 50) message = "Halfway. Your change is real now. ⚡";
-  if (percent >= 75) message = "Your PR is out in the world. 📬";
-  if (percent === 100) message = "All checked. Submit it for a final review 🎉";
-  $("progressMessage").textContent = message;
-
-  checklist.forEach((phase, phaseIndex) => {
-    const doneHere = phase.items.filter((item, itemIndex) =>
-      saved.checklist.includes(phaseIndex + "-" + itemIndex)).length;
-    $("phaseCount" + phaseIndex).textContent = doneHere + "/" + phase.items.length;
+  const r = score();
+  $("progressVerified").textContent = state.facts
+    ? r.pass + " verified · " + r.fail + " not done · " + r.ask + " need you"
+    : "No check yet — ticks are unconfirmed.";
+  $("progressVerified").style.color = state.facts ? (r.fail ? "#FF4D4D" : "#3DDC84") : "";
+  $("progressMessage").textContent = pct === 100 ? "All ticked. Submit to verify it. 🎉"
+    : pct >= 75 ? "Your PR is out in the world. 📬" : pct >= 50 ? "Halfway. Your change is real now. ⚡"
+    : pct >= 25 ? "Nice — your branch is alive. 🌿" : "Fork it. You've got this. 🌱";
+  PHASES.forEach((p, pi) => {
+    const items = CHECKS.map((c, i) => ({ c, i })).filter(x => x.c.p === pi);
+    $("phaseN" + pi).textContent = items.filter(x => state.ticks.includes(x.i)).length + "/" + items.length;
   });
 }
 
-// Highlight the unfinished steps on the page itself
-function markMissingOnPage(missing) {
-  document.querySelectorAll(".check-item").forEach(el => el.classList.remove("missing"));
-  missing.forEach(entry => {
-    const el = $("check-" + entry.id);
-    if (el) el.classList.add("missing");
-  });
-}
-
-function refreshReviewBar() {
-  const missing = findMissingSteps();
-  const mustCount = missing.filter(m => m.item.must).length;
-  const bar = $("reviewBar");
+function markMissing() {
+  const r = score();
+  document.querySelectorAll(".item").forEach(el => el.classList.remove("missing"));
+  r.rows.forEach(row => { if (row.res.s === "fail") $("check-" + row.i).classList.add("missing"); });
+  const bar = $("reviewBar"), clean = r.fail === 0 && r.ask === 0;
   bar.hidden = false;
-  bar.classList.toggle("pass", missing.length === 0);
-  $("reviewBarText").innerHTML = missing.length === 0
-    ? "✅ <strong>Review passed.</strong> Every step is checked — you're ready to open the pull request."
-    : `🔎 <strong>${missing.length} step${missing.length === 1 ? "" : "s"} still missing</strong> — ${mustCount} must-do, ${missing.length - mustCount} recommended. They're highlighted below.`;
-  markMissingOnPage(missing);
-}
-
-function submitChecklist() {
-  reviewActive = true;
-  refreshReviewBar();
-  openReport();
+  bar.classList.toggle("pass", clean);
+  $("reviewBarText").innerHTML = clean ? "✅ <strong>Everything checks out.</strong> Verified or confirmed — you're ready."
+    : "🔎 <strong>" + r.fail + " not done</strong> · " + r.ask + " need your confirmation" +
+      (r.conflicts ? " · <strong>" + r.conflicts + " ticked but not detected</strong>" : "") + ". Highlighted below.";
 }
 
 function openReport() {
-  focusBeforeReport = document.activeElement;
-  reportOpen = true;
+  lastFocus = document.activeElement; reportOpen = true;
   renderReport();
-  $("reportModal").classList.add("open");
-  $("reportBackdrop").classList.add("show");
-  updateScrollLock();
-  const firstButton = $("reportModal").querySelector(".close-button");
-  if (firstButton) firstButton.focus();
+  $("reportModal").classList.add("open"); $("reportScrim").classList.add("show"); lockScroll();
+  $("reportModal").querySelector(".close").focus();
 }
-
 function closeReport() {
   reportOpen = false;
-  $("reportModal").classList.remove("open");
-  $("reportBackdrop").classList.remove("show");
-  updateScrollLock();
-  if (focusBeforeReport && document.contains(focusBeforeReport)) focusBeforeReport.focus();
+  $("reportModal").classList.remove("open"); $("reportScrim").classList.remove("show"); lockScroll();
+  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
 }
 
 function renderReport() {
-  const total = checklist.reduce((sum, phase) => sum + phase.items.length, 0);
-  const missing = findMissingSteps();
-  const done = total - missing.length;
-  const percent = Math.round((done / total) * 100);
-  const mustMissing = missing.filter(m => m.item.must);
-  const passed = missing.length === 0;
+  const r = score();
+  const missing = r.rows.filter(x => x.res.s === "fail");
+  const unconfirmed = r.rows.filter(x => x.res.s === "ask" && !x.ticked);
+  const conflicts = r.rows.filter(x => x.ticked && x.res.s === "fail");
+  const pct = Math.round((state.facts ? r.pass : state.ticks.length) / CHECKS.length * 100);
+  const clean = state.facts && !missing.length && !unconfirmed.length;
 
-  let verdictTitle, verdictText;
-  if (passed) {
-    verdictTitle = "Ready to open your pull request 🎉";
-    verdictText = "Every step is checked, including all the must-do ones. Here's a description template to start your PR with.";
-  } else if (mustMissing.length > 0) {
-    verdictTitle = `${mustMissing.length} must-do step${mustMissing.length === 1 ? "" : "s"} still missing`;
-    verdictText = "These are the ones that will actually block or break your pull request. Do them first, then submit again.";
-  } else {
-    verdictTitle = "All must-do steps are done — nice";
-    verdictText = "Only the recommended habits are left. They're not blockers, but they make reviewers much happier.";
+  let title, sub, cls = "";
+  if (!state.facts) { title = "Ticks only — nothing verified yet"; sub = "Run Check my work above and this report becomes evidence instead of self-reporting."; }
+  else if (clean) { title = "Ready to open your pull request 🎉"; sub = "Every step is verified by your repository or confirmed by you."; cls = "pass"; }
+  else if (missing.length) { title = missing.length + " step(s) genuinely not done"; sub = "Backed by evidence from your Git output, not by a checkbox. Work down the plan."; cls = missing.some(x => x.item.must) ? "bad" : ""; }
+  else { title = "Nothing is provably missing"; sub = unconfirmed.length + " step(s) can only be confirmed by you."; }
+
+  let body = '<div class="verdict ' + cls + '"><span class="v-score">' + pct + '%</span><div><h3>' + esc(title) + "</h3><p>" + esc(sub) + "</p></div></div>";
+
+  if (conflicts.length) {
+    body += '<div class="group"><h4>⚠️ Ticked, but not detected <span>' + conflicts.length + "</span></h4>" +
+      conflicts.map(x => missCard(x, "warn2", "recheck", "You ticked this, but your Git output says otherwise.")).join("") + "</div>";
+  }
+  if (missing.length) {
+    body += '<div class="group"><h4>🔧 Do these, in this order <span>' + missing.length + "</span></h4><ol class=\"plan\">" +
+      missing.map((x, n) => '<li><span class="pn">' + (n + 1) + "</span><div><h5>" + esc(x.item.text) +
+        (x.item.must ? ' <span class="must">must do</span>' : "") + "</h5><p>" + esc(x.item.why) + "</p>" +
+        '<p class="miss-ev">Evidence: ' + esc(x.res.note) + "</p>" + (x.item.cmd ? cmdBox(x.item.cmd, "do this now") : "") +
+        buttons(x) + "</div></li>").join("") + "</ol></div>";
+  }
+  if (unconfirmed.length) {
+    body += '<div class="group"><h4>🙋 Only you can confirm these <span>' + unconfirmed.length + "</span></h4>" +
+      unconfirmed.map(x => missCard(x, "rec", "confirm", x.item.why)).join("") + "</div>";
+  }
+  if (clean) {
+    body += '<div class="info good"><h4>✅ What you have proved</h4>Your fork is wired correctly, your work sits on its own branch, it is pushed, and the diff contains only what you intended.</div>' +
+      cmdBox("## What this PR does\n## Why\nFixes #123\n## How I tested", "pr description");
+  }
+  if (!state.facts) {
+    const unticked = CHECKS.map((item, i) => ({ item, i, res:ask(""), ticked:false })).filter(x => !state.ticks.includes(x.i));
+    body += '<div class="group"><h4>📋 Unticked steps <span>' + unticked.length + "</span></h4>" +
+      (unticked.length ? unticked.map(x => missCard(x, x.item.must ? "" : "rec", x.item.must ? "must do" : "recommended", x.item.why)).join("")
+        : '<p class="miss-why">All ticked — now run a check to prove it.</p>') + "</div>";
   }
 
-  // Group the missing steps under their phase headings
-  let listHTML = "";
-  checklist.forEach((phase, phaseIndex) => {
-    const here = missing.filter(m => m.phaseIndex === phaseIndex);
-    if (here.length === 0) return;
-    listHTML += `
-      <div class="report-group">
-        <h4>${phase.icon} ${phase.title} <span>${here.length} left</span></h4>
-        ${here.map(entry => `
-          <div class="missing-item${entry.item.must ? "" : " recommended"}">
-            <div class="missing-top">
-              <span class="badge${entry.item.must ? "" : " rec"}">${entry.item.must ? "must do" : "recommended"}</span>
-              <div>
-                <h5>${entry.item.text}</h5>
-                <p class="missing-why">${entry.item.why}</p>
-              </div>
-            </div>
-            ${entry.item.command ? commandBox(entry.item.command, "do this now", true) : ""}
-            <div class="missing-actions">
-              <button class="button ghost small" type="button" data-goto="${entry.id}">↧ Show me this step</button>
-              ${entry.item.fix ? `<button class="button ghost small" type="button" data-fix="${entry.item.fix}">📂 Open the matching fix</button>` : ""}
-            </div>
-          </div>`).join("")}
-      </div>`;
-  });
+  $("reportModal").innerHTML =
+    '<div class="m-head"><div><h2 id="reportTitle">Checklist review</h2><p class="sub2">' + r.pass + " verified · " + r.fail +
+    " not done · " + r.ask + ' need you</p></div><button class="close" id="closeReport" aria-label="Close">✕</button></div>' +
+    '<div class="m-body">' + body + '</div><div class="m-foot">' +
+    (missing.length ? '<button class="btn primary" id="jumpFirst">↧ First thing to fix</button>' : "") +
+    '<button class="btn ghost" id="copyTodo">⧉ Copy my to-do list</button><button class="btn ghost" id="closeReport2">Close</button></div>';
 
-  const successHTML = `
-    <div class="info-box done">
-      <h4>✅ What you've proved</h4>
-      Your fork is wired correctly, your work sits on its own branch, it's pushed, and the diff contains only what you intended. That's a reviewable pull request.
-    </div>
-    ${commandBox(prTemplate, "pull request description")}
-    <p class="report-note">Paste that into the PR description box on GitHub and fill in the blanks.</p>
-    <div class="missing-actions">
-      <button class="button ghost small" type="button" data-fix="update-pr">📂 What happens after the review</button>
-    </div>`;
-
-  $("reportModal").innerHTML = `
-    <div class="modal-head">
-      <div class="modal-head-top">
-        <div>
-          <h2 id="reportTitle">Checklist review</h2>
-          <p class="sub">${done} of ${total} steps checked</p>
-        </div>
-        <button class="close-button" id="closeReport" aria-label="Close report">✕</button>
-      </div>
-    </div>
-    <div class="modal-body">
-      <div class="verdict${passed ? " pass" : ""}">
-        <span class="verdict-score">${percent}%</span>
-        <div>
-          <h3>${verdictTitle}</h3>
-          <p>${verdictText}</p>
-        </div>
-      </div>
-      ${passed ? successHTML : listHTML}
-    </div>
-    <div class="modal-foot">
-      ${passed
-        ? '<button class="button green" id="reportDone">Close and open my PR</button>'
-        : `<button class="button primary" id="reportJump">↧ Take me to the first missing step</button>
-           <button class="button ghost" id="reportCopy">⧉ Copy my to-do list</button>`}
-      <button class="button ghost" id="reportClose">Close</button>
-    </div>`;
-
-  activateCopyButtons();
-
+  wireCopy();
   $("closeReport").onclick = closeReport;
-  $("reportClose").onclick = closeReport;
-  if ($("reportDone")) $("reportDone").onclick = closeReport;
-
-  if ($("reportJump")) {
-    $("reportJump").onclick = () => goToStep(missing[0].id);
-  }
-  if ($("reportCopy")) {
-    $("reportCopy").onclick = function () {
-      const lines = ["My Git checklist — steps still to do:", ""];
-      checklist.forEach((phase, phaseIndex) => {
-        const here = missing.filter(m => m.phaseIndex === phaseIndex);
-        if (!here.length) return;
-        lines.push(phase.title.toUpperCase());
-        here.forEach(entry => lines.push(`[ ] ${entry.item.text}${entry.item.must ? "  (must do)" : ""}`));
-        lines.push("");
-      });
-      copyToClipboard(lines.join("\n")).then(ok =>
-        showToast(ok ? "To-do list copied ✓" : "Copy failed — please select the text manually."));
-    };
-  }
-
-  $("reportModal").querySelectorAll("[data-goto]").forEach(button => {
-    button.onclick = () => goToStep(button.dataset.goto);
-  });
-  $("reportModal").querySelectorAll("[data-fix]").forEach(button => {
-    button.onclick = function () {
-      const id = button.dataset.fix;
-      closeReport();
-      openProblem(id);
-    };
-  });
+  $("closeReport2").onclick = closeReport;
+  if ($("jumpFirst")) $("jumpFirst").onclick = () => goTo(missing[0].i);
+  $("copyTodo").onclick = () => {
+    const lines = ["My first-PR to-do list", ""];
+    missing.forEach(x => lines.push("[ ] " + x.item.text + (x.item.must ? "  (must do)" : "") + "\n    → " + x.res.note));
+    unconfirmed.forEach(x => lines.push("[ ] " + x.item.text + "  (confirm)"));
+    if (!missing.length && !unconfirmed.length) lines.push("Everything verified. Open the PR.");
+    copyText(lines.join("\n")).then(ok => toast(ok ? "To-do list copied ✓" : "Copy failed — select the text manually."));
+  };
+  $("reportModal").querySelectorAll("[data-goto]").forEach(b => b.onclick = () => goTo(Number(b.dataset.goto)));
+  $("reportModal").querySelectorAll("[data-fix]").forEach(b => b.onclick = () => { const id = b.dataset.fix; closeReport(); openFix(id); });
 }
 
-function goToStep(id) {
+function buttons(x) {
+  return '<div class="miss-btns"><button class="btn ghost small" data-goto="' + x.i + '">↧ Show me this step</button>' +
+    (x.item.fix ? '<button class="btn ghost small" data-fix="' + x.item.fix + '">📂 Open the full fix</button>' : "") + "</div>";
+}
+function missCard(x, cls, badge, why) {
+  return '<div class="miss ' + cls + '"><div class="miss-top"><span class="badge ' + cls + '">' + badge + "</span><div><h5>" + esc(x.item.text) +
+    '</h5><p class="miss-why">' + esc(why) + '</p><p class="miss-ev">' + esc(x.res.note) + "</p></div></div>" +
+    (x.item.cmd ? cmdBox(x.item.cmd) : "") + buttons(x) + "</div>";
+}
+function goTo(i) {
   closeReport();
-  const el = $("check-" + id);
+  const el = $("check-" + i);
   if (!el) return;
-  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.scrollIntoView({ behavior:"smooth", block:"center" });
   el.classList.add("flash");
   setTimeout(() => el.classList.remove("flash"), 1800);
-  const input = el.querySelector("input");
-  if (input) input.focus({ preventScroll: true });
+  el.querySelector("input").focus({ preventScroll:true });
 }
 
+/* ---------- 6. CHEAT SHEET, NAMES, MENU, START ---------- */
 
-/* ---------- 6. CHEAT SHEET ----------------------------------------- */
-
-function showCheatSheet() {
-  $("cheatGrid").innerHTML = cheatSheet.map(group => `
-    <div class="cheat-card">
-      <h3>${group.icon} ${group.title}</h3>
-      ${group.rows.map(row => `
-        <div class="cheat-row">
-          <div><code>${safe(row[0])}</code><p>${row[1]}</p></div>
-          <button class="mini-copy" type="button" aria-label="Copy command">⧉</button>
-        </div>`).join("")}
-    </div>`).join("");
-  activateCopyButtons();
+function renderCheats() {
+  $("cheatGrid").innerHTML = CHEATS.map(g =>
+    '<div class="cheat"><h3>' + g.icon + " " + g.title + "</h3>" + g.rows.map(row =>
+      '<div class="cheat-row"><div><code>' + codeHTML(row[0]) + "</code><p>" + esc(row[1]) + "</p></div>" +
+      '<button class="copy" type="button" data-cmd="' + esc(row[0]) + '">⧉</button></div>').join("") + "</div>").join("");
+  wireCopy();
 }
 
-
-/* ---------- 7. MENU, KEYS, START-UP -------------------------------- */
-
-$("menuButton").onclick = () => $("navLinks").classList.toggle("open");
-document.querySelectorAll(".nav-link").forEach(link => {
-  link.onclick = () => $("navLinks").classList.remove("open");
-});
-
-$("backdrop").onclick = closePanel;
-$("reportBackdrop").onclick = closeReport;
-
-document.addEventListener("keydown", event => {
-  if (event.key === "Escape") {
-    if (reportOpen) { closeReport(); return; }
-    closePanel();
-    $("navLinks").classList.remove("open");
-  }
-  if (event.key === "/" && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA") {
-    event.preventDefault();
-    $("heroSearch").focus();
-  }
-});
-
-$("heroSearch").oninput = event => useSearch(event.target.value);
-$("librarySearch").oninput = event => useSearch(event.target.value);
-$("clearSearchButton").onclick = function () {
-  activeCategory = "all";
-  useSearch("");
-  showFilters();
-};
-
-$("submitChecklist").onclick = submitChecklist;
-$("viewReport").onclick = openReport;
-$("clearMarks").onclick = function () {
-  reviewActive = false;
-  $("reviewBar").hidden = true;
-  document.querySelectorAll(".check-item").forEach(el => el.classList.remove("missing"));
-};
-$("resetChecklist").onclick = function () {
-  saved.checklist = [];
-  saveProgress();
-  reviewActive = false;
-  $("reviewBar").hidden = true;
-  if (reportOpen) closeReport();
-  showChecklist();
-  showToast("Checklist reset. Fresh start!");
-};
-
-// Highlight the nav link for the section on screen
-const sectionWatcher = new IntersectionObserver(entries => {
-  entries.forEach(entry => {
-    if (entry.isIntersecting) {
-      document.querySelectorAll(".nav-link").forEach(link => {
-        link.classList.toggle("active", link.getAttribute("href") === "#" + entry.target.id);
-      });
-    }
+function renderNames() {
+  const map = { nameBranch:"branch", nameRepo:"repo", nameUpstream:"upstream", nameFile:"file" };
+  Object.keys(map).forEach(id => {
+    const input = $(id), key = map[id], value = state.names[key];
+    input.value = value === DEFAULTS[key] ? "" : value;
+    input.classList.toggle("filled", value !== DEFAULTS[key]);
+    input.oninput = () => {
+      state.names[key] = input.value.trim() || DEFAULTS[key];
+      input.classList.toggle("filled", !!input.value.trim());
+      save();
+      const scroll = $("drawer").scrollTop;
+      renderChecklist(); renderCheats();
+      if (openId) { openFix(openId); $("drawer").scrollTop = scroll; }
+      if (reportOpen) renderReport();
+    };
   });
-}, { rootMargin: "-40% 0px -55% 0px" });
+}
 
-/* --- Start everything --- */
-showFilters();
-showCards();
-showChecklist();
-showCheatSheet();
+/* Buttons and keys */
+$("heroCheck").onclick = () => { $("verify").scrollIntoView({ behavior:"smooth" }); setTimeout(() => $("pasteBox").focus(), 500); };
+$("runCheck").onclick = () => {
+  const text = $("pasteBox").value.trim();
+  if (!text) { toast("Paste your terminal output first."); return $("pasteBox").focus(); }
+  runCheck(text, false);
+};
+$("loadSample").onclick = () => { $("pasteBox").value = SAMPLE; runCheck(SAMPLE, true); };
+$("guideButton").onclick = () => { reviewed = true; markMissing(); openReport(); };
+$("recheckButton").onclick = () => { $("verify").scrollIntoView({ behavior:"smooth" }); $("pasteBox").focus(); };
+$("clearScan").onclick = () => {
+  const before = state.facts;
+  state.facts = null; save(); renderResults(); renderChecklist();
+  $("navScoreFill").style.width = "0"; $("navScoreText").textContent = "not checked";
+  toast("Check cleared.", "Undo", () => { state.facts = before; save(); renderResults(); renderChecklist(); });
+};
+$("submitChecklist").onclick = () => { reviewed = true; markMissing(); openReport(); };
+$("viewReport").onclick = openReport;
+$("clearMarks").onclick = () => { reviewed = false; $("reviewBar").hidden = true; document.querySelectorAll(".item").forEach(el => el.classList.remove("missing")); };
+$("resetChecklist").onclick = () => {
+  const before = state.ticks.slice();
+  state.ticks = []; save(); reviewed = false; $("reviewBar").hidden = true;
+  if (reportOpen) closeReport();
+  renderChecklist();
+  toast("Ticks reset.", "Undo", () => { state.ticks = before; save(); renderChecklist(); });
+};
+$("fixSearch").oninput = e => { query = e.target.value; renderCards(); };
+$("fixSort").onchange = e => { sortBy = e.target.value; renderCards(); };
+$("clearSearch").onclick = () => { category = "all"; query = ""; $("fixSearch").value = ""; renderFilters(); renderCards(); };
+$("menuButton").onclick = () => {
+  const open = $("navLinks").classList.toggle("open");
+  $("menuButton").setAttribute("aria-expanded", String(open));
+};
+document.querySelectorAll(".link").forEach(l => l.onclick = () => $("navLinks").classList.remove("open"));
+$("scrim").onclick = closeFix;
+$("reportScrim").onclick = closeReport;
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { if (reportOpen) return closeReport(); closeFix(); $("navLinks").classList.remove("open"); }
+  if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $("fixSearch").focus(); }
+});
 
-$("statProblems").textContent = problems.length;
-$("statAnswers").textContent = stuckAnswers.length;
-let commandCount = 0;
-problems.forEach(p => p.steps.forEach(s => { if (s.command) commandCount += s.command.split("\n").length; }));
-$("statCommands").textContent = commandCount;
+/* Highlight the nav link for the section on screen, and reveal on scroll. */
+const spy = new IntersectionObserver(entries => entries.forEach(entry => {
+  if (entry.isIntersecting) document.querySelectorAll(".link").forEach(l =>
+    l.classList.toggle("active", l.getAttribute("href") === "#" + entry.target.id));
+}), { rootMargin:"-40% 0px -55% 0px" });
+document.querySelectorAll(".section").forEach(s => spy.observe(s));
 
-document.querySelectorAll(".section").forEach(section => sectionWatcher.observe(section));
+const revealer = new IntersectionObserver(entries => entries.forEach(entry => {
+  if (entry.isIntersecting) { entry.target.classList.add("in"); revealer.unobserve(entry.target); }
+}), { threshold:.12 });
+document.querySelectorAll(".reveal").forEach(el => revealer.observe(el));
+
+/* First render */
+$("diagBox").innerHTML = cmdBox(DIAG, "6 read-only commands · copy all");
+renderNames(); renderFilters(); renderCards(); renderChecklist(); renderCheats(); renderResults();
