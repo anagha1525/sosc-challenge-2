@@ -1,154 +1,170 @@
-<!-- ===================== index.html ===================== -->
+<!-- ================= index.html ================= -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Git Helper — simple fixes for Git & GitHub problems</title>
-<meta name="description" content="Beginner friendly fixes for merge conflicts, rejected pushes and pull request problems. Copy the commands, get follow-up help, and check your work before opening a PR.">
-
+<title>git helper — find out what you actually forgot</title>
+<meta name="description" content="Paste your Git output, see which first-PR steps are genuinely not done, and get plain-English fixes with copy-ready commands.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#verify">Skip to the check</a>
+<div class="bg-mesh" aria-hidden="true"></div>
+<div class="bg-grid" aria-hidden="true"></div>
+<div class="bg-grain" aria-hidden="true"></div>
 
-<!-- ============ TOP BAR ============ -->
-<header class="navbar">
-  <div class="container nav-inner">
-    <a class="logo" href="#home">
-      <span class="logo-mark">⑂</span>
+<!-- ============ NAV ============ -->
+<header class="nav">
+  <div class="shell nav-in">
+    <a class="brand" href="#top">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="9" r="2.6"/><path d="M6 8.6v6.8M18 11.6c0 4-6 2.6-9.4 5"/></svg></span>
       <span>git<b>helper</b></span>
     </a>
-
-    <nav class="nav-links" id="navLinks">
-      <a href="#fixes" class="nav-link">Fixes</a>
-      <a href="#checklist" class="nav-link">Checklist</a>
-      <a href="#cheatsheet" class="nav-link">Cheat sheet</a>
+    <nav class="links" id="navLinks" aria-label="Sections">
+      <a class="link" href="#verify">Check my work</a>
+      <a class="link" href="#checklist">Checklist</a>
+      <a class="link" href="#fixes">Fixes</a>
+      <a class="link" href="#commands">Commands</a>
     </nav>
-
     <div class="nav-right">
-      <a href="#checklist" class="nav-progress" title="Your checklist progress">
-        <span class="nav-progress-bar"><i id="navProgressFill"></i></span>
-        <span id="navProgressText">0/20</span>
-      </a>
-      <button class="menu-button" id="menuButton" aria-label="Open menu">☰</button>
+      <a class="score-pill" href="#verify"><span class="pill-bar"><i id="navScoreFill"></i></span><span id="navScoreText">not checked</span></a>
+      <button class="menu" id="menuButton" aria-label="Open menu" aria-expanded="false">☰</button>
     </div>
   </div>
 </header>
 
-<main>
-
+<main id="top">
   <!-- ============ HERO ============ -->
-  <section class="hero" id="home">
-    <div class="container hero-grid">
-
-      <div class="hero-text">
-        <p class="tagline"><span class="dot"></span> Friendly help for first-time contributors</p>
-        <h1>Git broke.<br><span class="highlight">That's normal.</span></h1>
-        <p class="lead">
-          Merge conflicts, rejected pushes, wrong files in your pull request —
-          every beginner hits these. Pick your problem and get
-          <strong>plain-English steps</strong> with commands you can copy.
-        </p>
-
-        <div class="search-box">
-          <span class="search-icon">🔍</span>
-          <input type="search" id="heroSearch" placeholder="Paste an error, e.g. rejected, CONFLICT, denied…" aria-label="Search problems">
+  <section class="hero">
+    <div class="shell hero-grid">
+      <div>
+        <p class="eyebrow rise" style="--d:.04s"><span class="pulse"></span> Reads real Git output · nothing uploaded</p>
+        <h1 class="rise" style="--d:.1s">Don't guess<br>what you <span class="warm">forgot.</span></h1>
+        <p class="lead rise" style="--d:.18s">A ticked box isn't proof. Run six read-only commands, paste the output, and this page tells you <strong>which steps are genuinely not done</strong> — with evidence, and the exact command to fix each one.</p>
+        <div class="hero-btns rise" style="--d:.26s">
+          <button class="btn primary" id="heroCheck">Check my work</button>
+          <a class="btn ghost" href="#fixes">I know my error</a>
         </div>
-        <p class="search-hint" id="searchHint"></p>
-
-        <div class="hero-buttons">
-          <a href="#fixes" class="button primary">Browse all fixes</a>
-          <a href="#checklist" class="button ghost">Start the checklist</a>
-        </div>
-
-        <p class="hero-note">
-          <span>🩺</span> Still stuck halfway through a fix? Type what you see inside it —
-          the tool reads your words and explains that exact situation.
-        </p>
-
-        <div class="hero-stats">
-          <div><b id="statProblems">15</b><span>guided fixes</span></div>
-          <div><b id="statCommands">60</b><span>copyable commands</span></div>
-          <div><b id="statAnswers">21</b><span>follow-up answers</span></div>
+        <ul class="proof rise" style="--d:.32s">
+          <li><span>✓</span> Runs in your browser — no account, no server</li>
+          <li><span>✓</span> Every command has its own copy button</li>
+          <li><span>✓</span> Stuck mid-fix? Describe it and get an answer</li>
+        </ul>
+        <div class="stats rise" style="--d:.4s">
+          <div><b>20</b><span>checked steps</span></div>
+          <div><b>16</b><span>guided fixes</span></div>
+          <div><b>14</b><span>follow-up answers</span></div>
         </div>
       </div>
-
-      <div class="terminal">
-        <div class="terminal-bar">
-          <span class="light red"></span><span class="light yellow"></span><span class="light green"></span>
-          <span class="terminal-title">you@laptop: ~/my-first-pr</span>
-        </div>
-        <div class="terminal-body">
-          <p class="line command">git push origin fix-readme</p>
-          <p class="line error">! [rejected] fix-readme (fetch first)</p>
-          <p class="line comment"># someone pushed first — combine, then push</p>
-          <p class="line command">git pull origin fix-readme</p>
-          <p class="line normal">Merge made by the 'ort' strategy.</p>
-          <p class="line command">git push origin fix-readme</p>
-          <p class="line success">✓ Pushed. Your pull request updated itself.</p>
-          <p class="line comment">Nothing was lost. Nothing ever really is.</p>
+      <div class="visual rise" style="--d:.22s">
+        <div class="graph-card">
+          <div class="graph-head"><span class="d r"></span><span class="d y"></span><span class="d g"></span><span class="gt">your-first-pr · branch graph</span><span class="live">live</span></div>
+          <svg class="graph" id="heroGraph" viewBox="0 0 520 290" role="img" aria-label="A feature branch merging into main">
+            <defs>
+              <linearGradient id="gm" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4C9AFF"/><stop offset="1" stop-color="#22D3EE"/></linearGradient>
+              <linearGradient id="gf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF5C2B"/><stop offset=".6" stop-color="#FF3D9A"/><stop offset="1" stop-color="#FFB020"/></linearGradient>
+              <filter id="gl" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+            </defs>
+            <g class="grid"><line x1="0" y1="90" x2="520" y2="90"/><line x1="0" y1="195" x2="520" y2="195"/></g>
+            <path d="M30 195H490" stroke="url(#gm)" stroke-width="4" fill="none" stroke-linecap="round"/>
+            <path id="featPath" d="M140 195C185 195 185 90 230 90H330C375 90 375 195 420 195" stroke="url(#gf)" stroke-width="4" fill="none" stroke-linecap="round"/>
+            <g class="nodes">
+              <circle cx="30" cy="195" r="8"/><circle cx="140" cy="195" r="8"/><circle cx="420" cy="195" r="10" class="merge"/><circle cx="490" cy="195" r="8"/>
+              <circle cx="230" cy="90" r="8" class="feat"/><circle cx="285" cy="90" r="8" class="feat"/><circle cx="330" cy="90" r="8" class="feat"/>
+            </g>
+            <circle class="runner" r="5" fill="#FFB020" filter="url(#gl)"><animateMotion dur="5.5s" repeatCount="indefinite"><mpath href="#featPath"/></animateMotion></circle>
+            <g class="labels"><text x="30" y="228">main</text><text x="208" y="70" class="w">fix/empty-input</text><text x="392" y="230" class="ok">merge ✓</text><text x="250" y="126" class="dim">3 commits</text></g>
+          </svg>
+          <div class="graph-foot"><span class="chip blue">origin · your fork</span><span class="chip orange">upstream · original</span><span class="chip green">pull request</span></div>
         </div>
       </div>
-
     </div>
   </section>
 
-  <!-- ============ PROBLEM LIBRARY ============ -->
-  <section class="section" id="fixes">
-    <div class="container">
-      <p class="section-label">01 — Problem library</p>
-      <h2 class="section-title">What went wrong?</h2>
-      <p class="section-sub">Choose a category or search your error message. Each fix explains <em>why</em> it happened, walks you through it, and stays with you if the first attempt doesn't work.</p>
+  <!-- ============ VERIFY ============ -->
+  <section class="section" id="verify">
+    <div class="shell">
+      <p class="label reveal">01 — Check my work</p>
+      <h2 class="title reveal">Proof, not checkboxes.</h2>
+      <p class="sub reveal">Copy the block below into your terminal <em>inside your project folder</em>, then paste everything it prints. These six commands only read — they change nothing.</p>
 
-      <div class="toolbar">
-        <div class="search-box small">
-          <span class="search-icon">🔍</span>
-          <input type="search" id="librarySearch" placeholder="Search problems…" aria-label="Search problems">
+      <div class="names reveal">
+        <div class="names-head"><span class="ni">✎</span><div><h3>Your names</h3><p>Used in every command on this page. A check fills them in for you.</p></div></div>
+        <div class="fields">
+          <label>branch<input id="nameBranch" type="text" spellcheck="false" placeholder="fix/my-change"></label>
+          <label>your fork<input id="nameRepo" type="text" spellcheck="false" placeholder="you/project"></label>
+          <label>original<input id="nameUpstream" type="text" spellcheck="false" placeholder="org/project"></label>
+          <label>example file<input id="nameFile" type="text" spellcheck="false" placeholder="src/app.js"></label>
         </div>
-        <div class="filters" id="filters"></div>
       </div>
 
-      <p class="result-count" id="resultCount"></p>
-      <div class="card-grid" id="cardGrid"></div>
+      <div class="scanner reveal">
+        <div class="scan-left">
+          <h3>1 · Run this in your project folder</h3>
+          <p>Six read-only commands. Copy the whole block, or one line at a time.</p>
+          <div id="diagBox"></div>
+        </div>
+        <div class="scan-right">
+          <label class="ta-label" for="pasteBox">2 · Paste everything it printed</label>
+          <textarea id="pasteBox" spellcheck="false" placeholder="--- branch&#10;fix/empty-input&#10;--- status&#10;## fix/empty-input...origin/fix/empty-input [ahead 1]&#10;--- remotes&#10;origin  https://github.com/you/project.git (fetch)"></textarea>
+          <div class="scan-btns">
+            <button class="btn primary" id="runCheck">Check my work</button>
+            <button class="btn ghost small" id="loadSample">Try example output</button>
+          </div>
+          <p class="scan-note">Nothing is uploaded. The page reads your text locally and forgets it when you clear it.</p>
+        </div>
+      </div>
 
-      <div class="empty" id="emptyState" hidden>
-        <p class="empty-icon">🤔</p>
-        <h3>No fix matches that wording</h3>
-        <p>Try a word from the error itself: <code>rejected</code>, <code>CONFLICT</code>, <code>denied</code>, <code>detached</code>.</p>
-        <button class="button primary" id="clearSearchButton">Show all fixes</button>
+      <div class="results" id="results" hidden>
+        <div class="res-head">
+          <div class="ring">
+            <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-bg" cx="60" cy="60" r="52"/><circle class="ring-fg" id="scoreFill" cx="60" cy="60" r="52"/></svg>
+            <div class="ring-text"><b id="scorePct">0%</b><small>verified</small></div>
+          </div>
+          <div class="res-sum">
+            <h3 id="resultsTitle">Checked</h3>
+            <p id="resultsSub"></p>
+            <div class="tally" id="tally"></div>
+            <div class="res-btns">
+              <button class="btn primary small" id="guideButton">Guide me through what's missing</button>
+              <button class="btn ghost small" id="recheckButton">Check again</button>
+              <button class="reset" id="clearScan">Clear</button>
+            </div>
+          </div>
+        </div>
+        <div class="facts" id="facts"></div>
+        <div class="check-results" id="checkResults"></div>
       </div>
     </div>
   </section>
 
   <!-- ============ CHECKLIST ============ -->
   <section class="section" id="checklist">
-    <div class="container">
-      <p class="section-label">02 — Your co-pilot</p>
-      <h2 class="section-title">First pull request, start to finish</h2>
-      <p class="section-sub">Tick each box as you go, then press <strong>Submit for review</strong>. The tool checks your work and tells you exactly which steps are still missing — and why each one matters.</p>
-
-      <div class="checklist-layout">
-        <aside class="progress-card">
-          <p class="progress-number" id="progressPercent">0%</p>
-          <p class="progress-label">complete</p>
-          <div class="progress-track"><i id="progressFill"></i></div>
-          <p class="progress-count"><b id="progressDone">0</b> of 20 steps done</p>
-          <p class="progress-message" id="progressMessage">Fork it. You've got this. 🌱</p>
-          <button class="button primary" id="submitChecklist">Submit for review</button>
-          <button class="button ghost small" id="resetChecklist">Reset checklist</button>
-          <p class="progress-note">🔒 Saved on your device only. No account, no tracking.</p>
+    <div class="shell">
+      <p class="label reveal">02 — First pull request</p>
+      <h2 class="title reveal">Twenty steps, checked against reality.</h2>
+      <p class="sub reveal">Tick what you've done. After a check each step also shows evidence: <span class="ib pass">verified</span> <span class="ib fail">not done</span> <span class="ib ask">needs you</span>. Submit for an ordered plan of what's genuinely left.</p>
+      <div class="cl-layout">
+        <aside class="progress reveal">
+          <p class="pct" id="progressPercent">0%</p>
+          <p class="pct-label">ticked</p>
+          <div class="track"><i id="progressFill"></i></div>
+          <p class="count"><b id="progressDone">0</b> of 20 ticked</p>
+          <p class="verified" id="progressVerified">No check yet — ticks are unconfirmed.</p>
+          <p class="cheer" id="progressMessage">Fork it. You've got this. 🌱</p>
+          <button class="btn primary" id="submitChecklist">Submit for review</button>
+          <button class="btn ghost small" id="resetChecklist">Reset ticks</button>
+          <p class="note">🔒 Saved on this device only.</p>
         </aside>
-
         <div>
-          <!-- Appears after you submit -->
           <div class="review-bar" id="reviewBar" hidden>
             <span id="reviewBarText"></span>
-            <button class="button ghost small" id="viewReport">View report</button>
-            <button class="reset-link" id="clearMarks">Clear marks</button>
+            <button class="btn ghost small" id="viewReport">View report</button>
+            <button class="reset" id="clearMarks">Clear marks</button>
           </div>
           <div class="phases" id="phases"></div>
         </div>
@@ -156,46 +172,60 @@
     </div>
   </section>
 
-  <!-- ============ CHEAT SHEET ============ -->
-  <section class="section" id="cheatsheet">
-    <div class="container">
-      <p class="section-label">03 — Cheat sheet</p>
-      <h2 class="section-title">The commands you'll actually use</h2>
-      <p class="section-sub">You don't need to memorise Git. Keep this page open and copy what you need. Replace the CAPITAL words with your own names.</p>
-
-      <div class="cheat-grid" id="cheatGrid"></div>
-
-      <div class="help-box">
-        <h3>Still stuck? Nothing in Git is truly lost.</h3>
-        <p>Deleted commits usually survive for weeks (<code>git reflog</code> is the time machine). Read errors from the bottom up, run <code>git status</code>, and ask a maintainer — every one of them was a beginner once.</p>
-        <div class="help-links">
-          <a class="button ghost small" href="https://git-scm.com/book/en/v2" target="_blank" rel="noopener">Pro Git book (free)</a>
-          <a class="button ghost small" href="https://docs.github.com/en/pull-requests" target="_blank" rel="noopener">GitHub PR docs</a>
-          <a class="button ghost small" href="https://ohmygit.org/" target="_blank" rel="noopener">Oh My Git! (a game)</a>
-        </div>
+  <!-- ============ FIXES ============ -->
+  <section class="section" id="fixes">
+    <div class="shell">
+      <p class="label reveal">03 — Rescue library</p>
+      <h2 class="title reveal">What went wrong?</h2>
+      <p class="sub reveal">Search the exact error or browse. Each fix explains why it happened, gives one command per copy button, and stays with you if the first attempt fails.</p>
+      <div class="toolbar reveal">
+        <div class="search"><span>🔍</span><input type="search" id="fixSearch" placeholder="Paste an error: rejected, CONFLICT, denied, squash…" aria-label="Search fixes"></div>
+        <label class="sort">sort<select id="fixSort" aria-label="Sort fixes"><option value="default">Recommended</option><option value="az">A → Z</option><option value="quick">Quickest</option></select></label>
+      </div>
+      <div class="filters reveal" id="filters"></div>
+      <p class="result-count" id="resultCount"></p>
+      <div class="cards" id="cardGrid"></div>
+      <div class="empty" id="emptyState" hidden>
+        <p class="big">🤔</p><h3>No fix matches that wording</h3>
+        <p>Try a word from the error itself: <code>rejected</code>, <code>CONFLICT</code>, <code>denied</code>, <code>squash</code>.</p>
+        <button class="btn primary" id="clearSearch">Show all fixes</button>
       </div>
     </div>
   </section>
 
+  <!-- ============ COMMANDS ============ -->
+  <section class="section" id="commands">
+    <div class="shell">
+      <p class="label reveal">04 — Commands</p>
+      <h2 class="title reveal">The vocabulary you need</h2>
+      <p class="sub reveal">You don't have to memorise Git. Copy what you need — the names come from your check.</p>
+      <div class="cheats" id="cheatGrid"></div>
+      <div class="help reveal">
+        <h3>Nothing in Git is truly lost.</h3>
+        <p>Commits survive for weeks after a "disaster" — <code>git reflog</code> is the time machine. Read errors bottom-up, run <code>git status</code>, and ask a maintainer. Every one of them was a beginner once.</p>
+        <div class="help-links">
+          <a class="btn ghost small" href="https://git-scm.com/book/en/v2" target="_blank" rel="noopener">Pro Git book ↗</a>
+          <a class="btn ghost small" href="https://docs.github.com/en/pull-requests" target="_blank" rel="noopener">GitHub PR docs ↗</a>
+          <a class="btn ghost small" href="https://ohmygit.org/" target="_blank" rel="noopener">Oh My Git! ↗</a>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer class="footer">
-  <div class="container footer-inner">
-    <a class="logo" href="#home"><span class="logo-mark">⑂</span><span>git<b>helper</b></span></a>
+  <div class="shell foot-in">
+    <a class="brand" href="#top"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="9" r="2.6"/><path d="M6 8.6v6.8M18 11.6c0 4-6 2.6-9.4 5"/></svg></span><span>git<b>helper</b></span></a>
     <p>Built for first-time contributors. Break things bravely — that's how everyone learned.</p>
-    <p class="footer-keys"><kbd>Esc</kbd> closes a panel · <kbd>/</kbd> searches · progress saves automatically</p>
+    <p class="keys"><kbd>Esc</kbd> close · <kbd>/</kbd> search · everything stays local</p>
   </div>
 </footer>
 
-<!-- ============ SIDE PANEL: one problem, its steps, and follow-up help ============ -->
-<div class="backdrop" id="backdrop"></div>
-<aside class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Problem details"></aside>
-
-<!-- ============ MODAL: the checklist review report ============ -->
-<div class="modal-backdrop" id="reportBackdrop"></div>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Fix details"></aside>
+<div class="modal-scrim" id="reportScrim"></div>
 <div class="modal" id="reportModal" role="dialog" aria-modal="true" aria-labelledby="reportTitle"></div>
-
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="script.js"></script>
 </body>
